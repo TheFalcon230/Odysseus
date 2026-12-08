@@ -4,29 +4,36 @@
     <Filter Include="Panels">
       <UniqueIdentifier>{A80D95C9-94AF-BF9F-7D6A-D3F369AB46F0}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Panels\ContentBrowser">
+      <UniqueIdentifier>{D6C37B65-4230-3760-0B24-CFBD774F59C8}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Panels\WindowTitleBar">
       <UniqueIdentifier>{E658924B-52C5-4D46-1BB9-E5A387E46FAE}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\EditorLayer.h" />
+    <ClInclude Include="src\Panels\ContentBrowser\ContentBrowserPanel.h">
+      <Filter>Panels\ContentBrowser</Filter>
+    </ClInclude>
     <ClInclude Include="src\Panels\HierarchyPanel.h">
       <Filter>Panels</Filter>
     </ClInclude>
     <ClInclude Include="src\Panels\WindowTitleBar\WindowTitleBar.h">
       <Filter>Panels\WindowTitleBar</Filter>
     </ClInclude>
-    <ClInclude Include="src\Panels\ContentBrowser\ContentBrowserPanel.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\EditorLayer.cpp" />
     <ClCompile Include="src\OdysseusEditorApp.cpp" />
+    <ClCompile Include="src\Panels\ContentBrowser\ContentBrowserPanel.cpp">
+      <Filter>Panels\ContentBrowser</Filter>
+    </ClCompile>
     <ClCompile Include="src\Panels\HierarchyPanel.cpp">
       <Filter>Panels</Filter>
     </ClCompile>
     <ClCompile Include="src\Panels\WindowTitleBar\WindowTitleBar.cpp">
       <Filter>Panels\WindowTitleBar</Filter>
     </ClCompile>
-    <ClCompile Include="src\Panels\ContentBrowser\ContentBrowserPanel.cpp" />
   </ItemGroup>
 </Project>

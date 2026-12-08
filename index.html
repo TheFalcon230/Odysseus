@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Odysseus Engine | C++ Graphics</title>
+    <style>
+    :root {
+        /* Unreal Engine Documentation Color Scheme */
+        /* Deep gradient backgrounds matching UE5 docs */
+        --bg-primary: #040b14;
+        --bg-secondary: #0d1a25;
+        --bg-tertiary: #162332;
+
+        /* Primary teal accent - matches UE documentation branding */
+        --accent-teal: #2e9bf4;
+
+        /* Secondary cyan accent for hover states */
+        --accent-cyan: #6ac3ff;
+
+        /* Additional accent colors for different box types */
+        --accent-purple: #b598d4;
+        --accent-warn: #f7bf24;
+        --accent-blue: #39bded;
+
+        /* Darker teal for subtle elements */
+        --accent-dark-teal: #1c7ac0;
+
+        /* Text hierarchy */
+        --text-primary: #e8f4f8;
+        --text-secondary: #9bb2c4;
+        --text-muted: #6d8093;
+
+        /* Border colors with transparency for depth */
+        --border-color: #1a2738;
+        --border-light: #25364b;
+
+        /* UE-style gradient backgrounds */
+        --ue-gradient-start: rgba(44, 112, 188, 0.08);
+        --ue-gradient-end: rgba(0, 93, 163, 0.05);
+
+        /* Special effects for hover and focus states */
+        --glow-teal: rgba(44, 112, 188, 0.2);
+        --box-shadow-inset: -1px 0 0 rgba(44, 112, 188, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+            --bg-primary: #020406;
+            --bg-secondary: #0a1118;
+            --bg-tertiary: #0f1923;
+        }
+    }
+
+    /* UE Documentation body styling */
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    body {
+        font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+        background: linear-gradient(180deg, var(--bg-primary), var(--bg-secondary));
+        background-attachment: fixed;
+        color: var(--text-primary);
+        line-height: 1.7;
+        padding: 0;
+    }
+        
+    /* Navigation styling */
+    .main-nav__list-item {
+        align-items: center;
+        width: 100%;
+        display: flex;
+    }    
+
+    @media (mind-width: 720px)
+    {
+        .main-nav__list-item
+        {
+            flex-shrink: 0;
+            width: auto;
+            height: 4.5rem;
+        }
+    }
+
+    @media (mind-width: 1279.9px)
+    {
+        .main-link
+        {
+            --link-inline-padding-fallback: .75rem;
+        }
+    }
+
+    .global-header__drawer
+    {
+        box-sizing: border-box;
+        flex-grow: 1;
+        align-items: center;
+        column-gap: 0.75rem;
+        min-width: 0px;
+        display: flex;
+    }
+
+    .main-nav{
+        z-index: 1;
+        flex-grow: 1;
+        min-width: 0px;
+        overflow: hidden;        
+        display: flex;
+    }
+
+    .main-nav__list
+    {
+        flex-grow: .25;
+        align-items: center;
+        column-gap: 0px;
+        margin: 0px;
+        padding: 0px;
+        list-style: none;
+        display: flex;
+    }
+
+    li
+    {
+        unicode-bidi: isolate;
+    }
+
+    .main-link
+    {
+        appearance: none;
+        color: var(--text-primary, #fff);
+        font-family: inherit;
+        font-size: inherit;
+        user-select: none;
+        text-rendering: optimizeLegibility;
+        box-sizing: border-box;
+        min-height: 1.25rem;
+        background-color: rgba(0, 0, 0, 0);
+        border: 0px;
+        border-radius: 0.5rem;
+        justify-content: space-between;
+        align-items: center;
+        column-gap: 0.25rem;
+        margin-block: 0px;
+        margin-inline: 0px;
+        line-height: 1.25rem;
+        text-decoration: none;
+        display: flex;
+        position: relative;
+    }
+
+    .main-link:hover
+    {
+        color: var(--text-secondary, #ffffffa6);
+    }
+
+    .main-link:not([disabled]){
+        cursor: pointer;
+    }
+
+    @media (max-width: 1279.9px) {
+        .global-header__nav {
+            column-gap: 0.5rem;
+            transition-property: transform, opacity, width;
+            transition-duration: 0.3s;
+                transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+        }
+    }
+
+    .global-header__nav
+    {
+        flex-grow: 1;
+        justify-content: space-between;
+        align-items: center;
+        gap: 2rem 1.5rem;
+        min-width: 0px;
+        display: flex;
+    }
+
+    .logo
+    {
+        display: block;
+        max-width: initial;
+    }
+    
+    @media (min-width: 720px) and (max-width: 1279.9px) {
+    :host .logo--has-icon .logo__img--icon {
+        display: block;
+    }
+}
+
+    /* Feature cards styling */
+    .feature-card {
+        background-color: var(--bg-secondary);
+        padding: 24px;
+        border-radius: 8px;
+        margin-bottom: 16px;
+        transition: all 0.2s ease;
+        border-left: 3px solid transparent;
+    }
+
+    .feature-card:hover {
+        background-color: var(--bg-tertiary);
+        transform: translateX(4px);
+    }
+
+    .feature-card .icon {
+        width: 40px;
+        height: 40px;
+        fill: var(--accent-teal);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .feature-card h3 {
+        font-size: 1.1rem;
+        margin-top: 8px;
+        margin-bottom: 12px;
+        color: var(--text-primary);
+        font-weight: 600;
+    }
+
+    body::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background:
+            radial-gradient(ellipse at center, var(--ue-gradient-start) 0%, transparent 60%),
+            radial-gradient(ellipse at 80% 20%, rgba(44, 112, 188, 0.03) 0%, transparent 50%),
+            radial-gradient(ellipse at 20% 80%, var(--ue-gradient-end) 0%, transparent 60%);
+        pointer-events: none;
+        z-index: -1;
+    }
+
+    body::after {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(180deg,
+            rgba(0, 156, 216, 0.02) 0%,
+            transparent 40%,
+            var(--bg-primary) 100%);
+        pointer-events: none;
+        z-index: -1;
+    }
+
+    @media (max-width: 640px) {
+        body::after {
+            background: linear-gradient(180deg, transparent 0%, var(--bg-primary) 100%);
+        }
+    }
+
+    .container {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 40px 24px;
+    }
+
+    h1, h2, h3, h4 {
+        color: var(--text-primary);
+        margin-bottom: 0.75em;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    h1 {
+        font-size: 2rem;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 24px;
+    }
+
+    h2 {
+        font-size: 1.5rem;
+        color: var(--accent-teal);
+        margin-top: 40px;
+        padding-left: 16px;
+        border-left: 3px solid var(--accent-teal);
+        font-weight: 700;
+    }
+
+    h3 {
+        font-size: 1.25rem;
+        margin-top: 28px;
+        color: var(--accent-cyan);
+    }
+
+    h4 {
+        font-size: 1.1rem;
+        margin-top: 24px;
+        color: var(--text-secondary);
+    }
+
+    p {
+        margin-bottom: 1.3em;
+        color: var(--text-secondary);
+    }
+
+    code {
+        font-family: 'Fira Code', 'JetBrains Mono', monospace;
+        background-color: var(--bg-secondary);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.9em;
+        color: var(--accent-cyan);
+    }
+
+    pre {
+        background-color: var(--bg-secondary);
+        padding: 20px;
+        border-radius: 8px;
+        overflow-x: auto;
+        margin-bottom: 1.5em;
+        border-left: 3px solid var(--accent-teal);
+    }
+
+    pre code {
+        background: none;
+        padding: 0;
+        color: var(--text-primary);
+        font-size: 0.875em;
+    }
+
+    ul, ol {
+        margin-left: 28px;
+        margin-bottom: 1.3em;
+        color: var(--text-secondary);
+    }
+
+    li {
+        margin-bottom: 0.4em;
+    }
+
+    strong {
+        color: var(--text-primary);
+    }
+
+    .highlight-box {
+        background-color: var(--bg-tertiary);
+        border-left: 4px solid var(--accent-purple);
+        padding: 16px 20px;
+        margin: 24px 0;
+        border-radius: 0 8px 8px 0;
+    }
+
+    .warning-box {
+        background-color: rgba(251, 191, 36, 0.1);
+        border-left: 4px solid var(--accent-warn);
+        padding: 16px 20px;
+        margin: 24px 0;
+        border-radius: 0 8px 8px 0;
+    }
+
+    .recipe-box {
+        background-color: rgba(56, 189, 248, 0.1);
+        border-left: 4px solid var(--accent-blue);
+        padding: 20px;
+        margin: 24px 0;
+        border-radius: 8px;
+    }
+
+    .recipe-title {
+        color: var(--accent-blue);
+        font-weight: 600;
+        margin-bottom: 12px;
+        font-size: 1.1em;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 24px 0;
+        background-color: var(--bg-secondary);
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    th, td {
+        padding: 12px 16px;
+        text-align: left;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    th {
+        background-color: var(--bg-tertiary);
+        color: var(--text-primary);
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.85em;
+        letter-spacing: 0.05em;
+    }
+
+    tr:last-child td {
+        border-bottom: none;
+    }
+
+    tr:hover td {
+        background-color: rgba(56, 189, 248, 0.1);
+    }
+
+    .note {
+        font-size: 0.875em;
+        color: var(--text-secondary);
+        font-style: italic;
+    }
+
+    hr {
+        border: none;
+        border-top: 1px solid var(--border-color);
+        margin: 40px 0;
+    }
+
+    .footer {
+        text-align: center;
+        padding: 32px;
+        color: var(--text-secondary);
+        font-size: 0.875em;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: var(--bg-primary);
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: var(--border-color);
+        border-radius: 5px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--text-secondary);
+    }
+
+    @media (max-width: 640px) {
+        .container {
+            padding: 24px 16px;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+        }
+
+        h2 {
+            font-size: 1.25rem;
+        }
+
+        pre {
+            padding: 14px;
+            font-size: 0.8em;
+        }
+    }
+</style>
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>Odysseus Engine</h1>
+            <p class="subtitle">Cross-platform C++ graphics engine with Vulkan and modern ECS architecture</p>
+        </div>
+    </header>
+
+    <nav class="global-header__nav">
+        <a class="logo">
+            <img height="32" width="32" alt="Odysseus Logo" src="./OdysseusEngine/assets/textures/Odysseus_Icon.png">
+        </a>
+        <div class="global-header__drawer">
+            <div class="main-nav" style="--items-visible:3">
+                <ul class="main-nav__list" slot="list">
+                <li class="main-nav__list-item">
+                    <a href="#features" class="main-link">
+                        <span>
+                            Features
+                        </span>
+                    </a>
+                </li>
+                <li class="main-nav__list-item">
+                    <a href="#architecture" class="main-link">
+                        <span>
+                            Architecture
+                        </span>
+                    </a>
+                </li>
+                <li class="main-nav__list-item">
+                    <a href="#rendering" class="main-link">
+                        <span>
+                            Rendering
+                        </span>
+                    </a>
+                </li>
+                <li class="main-nav__list-item">
+                    <a href="#build-system" class="main-link">
+                        <span>
+                            Build System
+                        </span>
+                    </a>
+                </li>
+            </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="tutorial-badge">Tutorial Documentation</div>
+
+        <section id="features">
+            <h2 class="section-title">Features</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <a class="icon">
+                        <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zm0 9l2.5-1.25L12 8.5l-2.5 1.25L12 11zm0 2.5l-5-2.5-5 2.5L12 22l10-8.5-5-2.5-5 2.5z"/></svg>
+                    </a>
+                    <h3>Modern Rendering API</h3>
+                    <p>Batch-based vertex processing with customizable quad properties and material support.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="icon">
+                        <svg viewBox="0 0 24 24"><path d="M12 3C6.48 3 2 6.48 2 11s4.48 8 10 8 10-3.52 10-8S17.52 3 12 3zm0 14.5c-2.5 0-4.71-1.18-6-3L9 11l3-1.5L18 11l3 1.5-2.5 1.5c-1.29 1.82-3.5 3-6 3z"/></svg>
+                    </div>
+                    <h3>PBR Material System</h3>
+                    <p>Physically Based Rendering with roughness, metallic, AO, and ORM map support.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="icon">
+                        <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 9h-2V7h2v5zM7 7v5H5V7h2zm8 0v5h-2V7h2z"/></svg>
+                    </div>
+                    <h3>Entity Component System</h3>
+                    <p>Built on entt library for efficient entity management and scene handling.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="icon">
+                        <svg viewBox="0 0 24 24"><path d="M9 2L5 6h14l-4 4 4 4H5l4-4z"/></svg>
+                    </div>
+                    <h3>Scene Management</h3>
+                    <p>Factory-based object creation for lights, spheres, cubes, and custom objects.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="architecture">
+            <h2 class="section-title">Architecture</h2>
+            <p style="color: #848f99; margin-bottom: 25px;">The engine uses a layer stack architecture for modular component management:</p>
+            <pre><code><span class="keyword">class</span> Application {
+    LayerStack m_LayerStack; <span class="comment">// Manages different system layers</span>
+};
+
+<span class="comment">// Push a new layer to the stack</span>
+void Application::PushLayer(Layer* layer);</code></pre>
+            <p style="color: #848f99;">This enables clean separation of concerns between rendering, physics, input systems.</p>
+        </section>
+
+        <section id="rendering">
+            <h2 class="section-title">Rendering Capabilities</h2>
+
+            <h3 style="color: #fff; margin-top: 30px;">Material Properties Structure</h3>
+            <pre><code><span class="keyword">struct</span> MaterialProperties {
+    float roughness = 0.5f;       <span class="comment">// PBR: surface roughness (0.0-1.0)</span>
+    float metallic = 0.5f;        <span class="comment">// PBR: metalness (0.0-1.0)</span>
+    float ao = 0.0f;              <span class="comment">// Ambient occlusion</span>
+    float tilingFactor = 1.0f;    <span class="comment">// Texture tiling</span>
+
+    MaterialProperties() = default;
+}</code></pre>
+
+            <h3 style="color: #fff; margin-top: 30px;">Platform Support</h3>
+            <p style="color: #848f99;">Windows x64 only (x86 explicitly unsupported):</p>
+            <pre><code>#<span class="keyword">if</span> defined(_WIN64)
+    <span class="keyword">#define</span> ODC_PLATFORM_WINDOWS
+#else
+    <span class="keyword">#error</span> "x86 builds are not supported!"
+#endif</code></pre>
+        </section>
+
+        <section id="build-system">
+            <h2 class="section-title">Build System & Dependencies</h2>
+            <table class="dependencies-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th>Library</th>
+                        <th>Purpose</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Core</strong></td>
+                        <td>GLFW</td>
+                        <td>Window handling, input, OpenGL extensions</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Shader API</strong></td>
+                        <td>GLAD</td>
+                        <td>OpenGL function loader</td>
+                    </tr>
+                    <tr>
+                        <td><strong>UI Frameworks</strong></td>
+                        <td>ImGui/ImPlot</td>
+                        <td>GUI framework and plotting</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Math</strong></td>
+                        <td>glm</td>
+                        <td>GPU math library</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Image Loading</strong></td>
+                        <td>stb_image</td>
+                        <td>Static bitmap loader</td>
+                    </tr>
+                    <tr>
+                        <td><strong>ECS Library</strong></td>
+                        <td>entt</td>
+                        <td>Entity-component storage system</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Shader Tools</strong></td>
+                        <td>ShaderC / SPIR-V Cross</td>
+                        <td>Vulkan shader compilation (debug) and GLSL to SPIR-V translation</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <div class="highlight-box">
+            <p>&copy; 2026 Odysseus Engine | C++ Graphics Research Project</p>
+        </div>
+    </div>
+</body>
+</html>

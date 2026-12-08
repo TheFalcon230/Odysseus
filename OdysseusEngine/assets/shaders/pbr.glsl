@@ -12,6 +12,8 @@ layout(location = 6) in float a_Roughness;
 layout(location = 7) in float a_Metallic;
 layout(location = 8) in float a_AO;
 layout(location = 9) in int a_EntityID;
+layout(location = 10) in vec3 a_Tangent;
+layout(location = 11) in vec3 a_Bitangent;
 
 // uniform mat4 u_ViewProjection;
 

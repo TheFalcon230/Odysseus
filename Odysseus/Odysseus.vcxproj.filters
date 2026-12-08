@@ -1638,4 +1638,9 @@
       <Filter>vendor\stb_image</Filter>
     </ClCompile>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="IMPROVEMENTS_RENDERER2D_INIT.md" />
+    <None Include="RENDERER2D_INIT_QUICK_REFERENCE.md" />
+    <None Include="RENDERER2D_INIT_TECHNICAL_DETAILS.md" />
+  </ItemGroup>
 </Project>

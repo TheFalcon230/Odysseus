@@ -154,6 +154,13 @@ namespace Odysseus
 				Renderer2D::DrawCube(transform.Transform(), cube.Color, (int)entity);
 			}
 
+			auto SphereView = registry.view<TransformComponent, SphereRendererComponent>();
+			for (auto entity : SphereView)
+			{
+				auto [transform, sphere] = SphereView.get<TransformComponent, SphereRendererComponent>(entity);
+				Renderer2D::DrawSphere(transform.Transform(), sphere, (int)entity);
+			}
+
 			auto LightView = registry.view<TransformComponent, PointLightComponent>();
 			for (auto entity : LightView)
 			{
