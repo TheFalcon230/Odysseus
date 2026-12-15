@@ -15,7 +15,16 @@ layout(location = 9) in int a_EntityID;
 layout(location = 10) in vec3 a_Tangent;
 layout(location = 11) in vec3 a_Bitangent;
 
-// uniform mat4 u_ViewProjection;
+layout(std140, binding = 2) uniform ModelBuffer
+{
+	mat4 u_Model;
+};
+
+layout(std140, binding = 3) uniform ShadowDataBuffer
+{
+	mat4 u_LightViewProjection;
+	ivec4 u_ShadowSettings;
+};
 
 layout(std140, binding = 0) uniform CameraBuffer
 {
@@ -25,34 +34,14 @@ layout(std140, binding = 0) uniform CameraBuffer
 	vec3 u_CameraPosition;
 };
 
-layout(std140, binding = 1) uniform LightBuffer
-{
-	vec3 u_LightBufferPos;
-	vec3 u_LightBufferColor;
-	float u_LightBufferIntensity;
-
-	vec3 u_DirectionalLightDirection;
-	vec3 u_DirectionalLightColor;
-	float u_DirectionalLightIntensity;
-};
-
 struct VertexOutput
 {
 	vec4 Color;
 	vec3 Normal;
+	vec3 Tangent;
+	vec3 Bitangent;
 	vec2 TexCoord;
 	float TilingFactor;
-};
-
-
-struct Light {
-	vec3 u_LightPos;
-	vec3 u_LightColor;
-	float u_LightIntensity;
-
-	vec3 DirectionalLightDirection;
-	vec3 DirectionalLightColor;
-	float DirectionalLightIntensity;
 };
 
 struct Material
@@ -63,12 +52,12 @@ struct Material
 };
 
 layout (location = 0) out vec3 Pos;
+layout (location = 7) out vec4 v_ShadowPosition;
 layout (location = 4) out flat float v_TexIndex;
 layout (location = 5) out flat int v_EntityID;
 layout (location = 6) out vec3 v_CameraPosition;
 layout (location = 10) out VertexOutput Output;
 layout (location = 19) out Material MaterialOutput;
-layout (location = 26) out Light LightOutput;
 
 void main()
 {
@@ -77,23 +66,20 @@ void main()
 	v_TexIndex = a_TexIndex;
 	Output.TilingFactor = a_TilingFactor;
 	v_EntityID = a_EntityID;
-	Output.Normal = a_Normal;
+	mat3 normalMatrix = mat3(transpose(inverse(u_Model)));
+	Output.Normal = normalize(normalMatrix * a_Normal);
+	Output.Tangent = mat3(u_Model) * a_Tangent;
+	Output.Bitangent = mat3(u_Model) * a_Bitangent;
 	MaterialOutput.Roughness = a_Roughness;
 	MaterialOutput.AO = a_AO;
 	MaterialOutput.Metallic = a_Metallic;
 
 	v_CameraPosition = u_CameraPosition;
 
-	LightOutput.u_LightPos = u_LightBufferPos;
-	LightOutput.u_LightColor = u_LightBufferColor;
-	LightOutput.u_LightIntensity = u_LightBufferIntensity;
-
-	LightOutput.DirectionalLightDirection = u_DirectionalLightDirection;
-	LightOutput.DirectionalLightColor = u_DirectionalLightColor;
-	LightOutput.DirectionalLightIntensity = u_DirectionalLightIntensity;
-
-	Pos = a_Position;
-	gl_Position = u_ViewProjection * vec4(Pos, 1.0f);
+	vec4 worldPosition = u_Model * vec4(a_Position, 1.0f);
+	Pos = worldPosition.xyz;
+	v_ShadowPosition = u_LightViewProjection * worldPosition;
+	gl_Position = u_ViewProjection * worldPosition;
 }
 
 #type fragment
@@ -103,20 +89,12 @@ layout(location = 0) out vec4 FragColor;
 layout(location = 1) out int ID;
 
 
-struct Light {
-	vec3 u_LightPos;
-	vec3 u_LightColor;
-	float u_LightIntensity;
-
-	vec3 DirectionalLightDirection;
-	vec3 DirectionalLightColor;
-	float DirectionalLightIntensity;
-};
-
 struct VertexOutput
 {
 	vec4 Color;
 	vec3 Normal;
+	vec3 Tangent;
+	vec3 Bitangent;
 	vec2 TexCoord;
 	float TilingFactor;
 };
@@ -129,114 +107,130 @@ struct Material
 };
 
 layout (location = 0) in vec3 Pos;
+layout (location = 7) in vec4 v_ShadowPosition;
 layout (location = 4) in flat float v_TexIndex;
 layout (location = 5) in flat int v_EntityID;
 layout (location = 6) in vec3 v_CameraPosition;
 layout (location = 10) in VertexOutput Output;
 layout (location = 19) in Material MaterialOutput;
-layout (location = 26) in Light LightOutput;
 
+const int MAX_LIGHTS = 16;
 const float PI = 3.14159265359;
+
+layout(std140, binding = 1) uniform LightBuffer
+{
+	vec4 u_PointPositions[MAX_LIGHTS];
+	vec4 u_PointColors[MAX_LIGHTS];
+	vec4 u_DirectionalDirections[MAX_LIGHTS];
+	vec4 u_DirectionalColors[MAX_LIGHTS];
+	ivec4 u_LightCounts;
+};
+
+layout(std140, binding = 3) uniform ShadowDataBuffer
+{
+	mat4 u_LightViewProjection;
+	ivec4 u_ShadowSettings;
+};
 
 layout (binding = 0) uniform sampler2D u_Texture;
 layout (binding = 1) uniform sampler2D u_NormalMap;
 layout (binding = 2) uniform sampler2D u_ORM;
+layout (binding = 3) uniform sampler2DShadow u_ShadowMap;
 
-float DiffuseFresnel(vec3 v, vec3 h, vec3 l, vec3 n, float roughness);
 float DistributionGGX(vec3 N, vec3 H, float roughness);
 vec3 SpecularFresnel(float VdotH, vec3 F0);
 float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness);
 float GeometrySchlickGGX(float NdotV, float roughness);
+float CalculateShadowVisibility(vec3 normal, vec3 lightDirection);
 
 void main()
 {
 	vec2 UV = Output.TexCoord * Output.TilingFactor;
-	vec4 albedo = texture(u_Texture, UV);
+	vec4 albedo = texture(u_Texture, UV) * Output.Color;
+	vec3 orm = texture(u_ORM, UV).rgb;
+	float ao = mix(1.0f, orm.r, MaterialOutput.AO);
+	float roughness = clamp(orm.g * MaterialOutput.Roughness, 0.1f, 1.0f);
+	float metallic = clamp(orm.b * MaterialOutput.Metallic, 0.0f, 1.0f);
 
-	float ao = mix(1.0f, texture(u_ORM, UV).r, MaterialOutput.AO);
-	float roughness = texture(u_ORM, UV).g * MaterialOutput.Roughness;
-	roughness = clamp(roughness, 0.1f, 0.8f);
-	float metallic = texture(u_ORM, UV).b * MaterialOutput.Metallic;
+	vec3 N = normalize(Output.Normal);
+	if (!gl_FrontFacing)
+		N = -N;
+	vec3 geometricNormal = N;
 
-	float distance = length(LightOutput.u_LightPos - Pos);
-	float attenuation = 1 / (distance * distance);
-	vec3 radiance = LightOutput.u_LightColor * attenuation;
-
-	vec3 Cdiff = Output.Color.rgb * albedo.rgb;
-
-	// obtain normal from normal map in range [0,1]
-    vec3 normal = texture(u_NormalMap, UV).rgb;
-    // transform normal vector to range [-1,1]
-    normal = normalize(normal * 2.0f - 1);  // this normal is in tangent space
-	//normal = normalize(Output.TBN * normal);
-
-    vec3 N = normal * Output.Normal;
-    vec3 V = normalize(v_CameraPosition - Pos);
-
-    vec3 ambient = vec3(0.1f) * Cdiff;
-    vec3 Lo = ambient;
-
-	vec3 Li = LightOutput.u_LightColor * LightOutput.u_LightIntensity;
-
-	vec3 Ldirectional = LightOutput.DirectionalLightDirection;
-    vec3 L = normalize(LightOutput.u_LightPos - Pos);
-    vec3 H = normalize(L + V);
-	vec3 Hdirectional = normalize(V + Ldirectional);
-
-    float NdotL = max(dot(N, L), 0.0f);
-    float HdotV = max(dot(H, V), 0.0f);
-	float NdotLdirectional = max(dot(N, Ldirectional), 0.0f);
-    float HdotVirectional = max(dot(Hdirectional, V), 0.0f);
-
-	float F0 = DiffuseFresnel(V, H, L, N, roughness);
-	float F0directional = DiffuseFresnel(V, Hdirectional, Ldirectional, N, roughness);
-
-	float NDF = DistributionGGX(N, H, roughness);
-	float G = GeometrySmith(N, V, L, roughness);
-	vec3 F = SpecularFresnel(HdotV, vec3(0.5f));
-
-	float NDFdirectional = DistributionGGX(N, Hdirectional, roughness);
-	float Gdirectional = GeometrySmith(N, V, Ldirectional, roughness);
-	vec3 Fdirectional = SpecularFresnel(HdotVirectional, vec3(0.5f));
-
-	vec3 numerator = NDF * G * F;
-	float denominator = 4.0 * max(dot(N, V), 0.0f) * NdotL + 0.0001f;
-	vec3 specular = numerator / denominator;
-
-	vec3 numeratorDirectional = NDFdirectional * Gdirectional * Fdirectional;
-	float denominatorDirectional = 4.0 * max(dot(N, V), 0.0f) * NdotLdirectional + 0.0001f;
-	vec3 specularDirectional = numeratorDirectional / denominatorDirectional;
-
-
-	Cdiff *= F0;
-	Lo += ((Cdiff * (1 - metallic)) + specular * mix(vec3(1.0f), Cdiff, metallic)) * NdotL * ao * radiance;
-	Cdiff *= F0directional;
-	Lo += ((Cdiff * (1 - metallic)) + specularDirectional * mix(vec3(1.0f), Cdiff, metallic)) * NdotLdirectional * ao;
-    vec3 finalColor = Lo;
-
-    finalColor = finalColor / (finalColor + vec3(1.0f));
-    finalColor = pow(finalColor, vec3(1.0f/2.2f));
-
-    FragColor.rgb = finalColor;
-
-	if(gl_FrontFacing)
-		FragColor.a = albedo.a;
-	else
+	if (dot(Output.Tangent, Output.Tangent) > 0.000001f && dot(Output.Bitangent, Output.Bitangent) > 0.000001f)
 	{
-		FragColor.a = 0.0f;
+		vec3 tangentNormal = normalize(texture(u_NormalMap, UV).rgb * 2.0f - 1.0f);
+		mat3 TBN = mat3(normalize(Output.Tangent), normalize(Output.Bitangent), N);
+		N = normalize(TBN * tangentNormal);
 	}
 
+	vec3 V = normalize(v_CameraPosition - Pos);
+	vec3 F0 = mix(vec3(0.04f), albedo.rgb, metallic);
+	vec3 Lo = 0.03f * albedo.rgb * ao;
+
+	for (int i = 0; i < u_LightCounts.x; ++i)
+	{
+		vec3 toLight = u_PointPositions[i].xyz - Pos;
+		float distanceSquared = max(dot(toLight, toLight), 0.01f);
+		vec3 L = toLight * inversesqrt(distanceSquared);
+		float NdotL = max(dot(N, L), 0.0f);
+		if (NdotL <= 0.0f)
+			continue;
+
+		vec3 H = normalize(V + L);
+		float NdotV = max(dot(N, V), 0.0f);
+		vec3 F = SpecularFresnel(max(dot(H, V), 0.0f), F0);
+		float NDF = DistributionGGX(N, H, roughness);
+		float G = GeometrySmith(N, V, L, roughness);
+		vec3 specular = (NDF * G * F) / max(4.0f * NdotV * NdotL, 0.0001f);
+		vec3 kD = (vec3(1.0f) - F) * (1.0f - metallic);
+		vec3 radiance = u_PointColors[i].rgb * u_PointPositions[i].w / distanceSquared;
+		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao;
+	}
+
+	for (int i = 0; i < u_LightCounts.y; ++i)
+	{
+		vec3 L = normalize(-u_DirectionalDirections[i].xyz);
+		float NdotL = max(dot(N, L), 0.0f);
+		if (NdotL <= 0.0f)
+			continue;
+
+		vec3 H = normalize(V + L);
+		float NdotV = max(dot(N, V), 0.0f);
+		vec3 F = SpecularFresnel(max(dot(H, V), 0.0f), F0);
+		float NDF = DistributionGGX(N, H, roughness);
+		float G = GeometrySmith(N, V, L, roughness);
+		vec3 specular = (NDF * G * F) / max(4.0f * NdotV * NdotL, 0.0001f);
+		vec3 kD = (vec3(1.0f) - F) * (1.0f - metallic);
+		vec3 radiance = u_DirectionalColors[i].rgb * u_DirectionalDirections[i].w;
+		float visibility = (u_ShadowSettings.x != 0 && i == u_ShadowSettings.y)
+			? CalculateShadowVisibility(geometricNormal, L) : 1.0f;
+		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao * visibility;
+	}
+
+	vec3 finalColor = Lo / (Lo + vec3(1.0f));
+	FragColor = vec4(pow(finalColor, vec3(1.0f / 2.2f)), albedo.a);
 	ID = v_EntityID;
 }
 
-float DiffuseFresnel(vec3 v, vec3 h, vec3 l, vec3 n, float roughness)
+float CalculateShadowVisibility(vec3 normal, vec3 lightDirection)
 {
-	float LdotH = dot(l, h);
-	float F90 = 0.5f + 2.0f * (roughness * (LdotH * LdotH));
-	float F0 = 1.0f;
-	float F_Diffuse = mix(F0, F90, dot(n, l)) * mix(F0, F90, dot(v, l));
+    vec3 projected = v_ShadowPosition.xyz / v_ShadowPosition.w;
+    vec3 shadowCoord = projected * 0.5f + 0.5f;
+    if (shadowCoord.z <= 0.0f || shadowCoord.z >= 1.0f
+        || shadowCoord.x < 0.0f || shadowCoord.x > 1.0f
+        || shadowCoord.y < 0.0f || shadowCoord.y > 1.0f)
+        return 1.0f;
 
-	return F_Diffuse;
+    float bias = max(0.0015f * (1.0f - dot(normal, lightDirection)), 0.0005f);
+    vec2 texelSize = 1.0f / vec2(textureSize(u_ShadowMap, 0));
+    float visibility = 0.0f;
+    for (int x = -1; x <= 1; ++x)
+    {
+        for (int y = -1; y <= 1; ++y)
+            visibility += texture(u_ShadowMap, vec3(shadowCoord.xy + vec2(x, y) * texelSize, shadowCoord.z - bias));
+    }
+    return visibility / 9.0f;
 }
 
 float DistributionGGX(vec3 N, vec3 H, float roughness)

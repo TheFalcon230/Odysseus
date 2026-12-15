@@ -93,8 +93,8 @@ void Sandbox2D::OnUpdate(Odysseus::Timestep updateTime)
 				else
 					sprite = Sp_Bush_01;
 				testQuad->sprite = sprite;
-				testQuad->position = glm::vec3({ (x), (y) , 0.0f });
-				Odysseus::Renderer2D::DrawQuad(*testQuad, _placeholder_, _placeholder_, _placeholder_, -1);
+				testQuad->transform = glm::translate(glm::mat4(1.0f), glm::vec3(static_cast<float>(x), static_cast<float>(y), 0.0f));
+				Odysseus::Renderer2D::DrawQuad(testQuad->transform, sprite->GetTexture());
 			}
 		}
 		Odysseus::Renderer2D::EndScene();

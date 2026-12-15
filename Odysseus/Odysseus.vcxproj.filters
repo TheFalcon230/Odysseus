@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="src">
@@ -6,6 +6,9 @@
     </Filter>
     <Filter Include="src\Odysseus">
       <UniqueIdentifier>{9BBCDFC8-871F-6F6D-30A5-A7231CE73AF0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Odysseus\Asset">
+      <UniqueIdentifier>{6A39BB86-561D-7CDC-BF7D-762FAB80665E}</UniqueIdentifier>
     </Filter>
     <Filter Include="src\Odysseus\Core">
       <UniqueIdentifier>{D3F91D23-3F10-1CB9-8887-A7DAF4DCEC40}</UniqueIdentifier>
@@ -80,6 +83,12 @@
   <ItemGroup>
     <ClInclude Include="src\Odysseus.h">
       <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Odysseus\Asset\3DMesh.h">
+      <Filter>src\Odysseus\Asset</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Odysseus\Asset\LoadMeshHelper.h">
+      <Filter>src\Odysseus\Asset</Filter>
     </ClInclude>
     <ClInclude Include="src\Odysseus\Core\Application.h">
       <Filter>src\Odysseus\Core</Filter>
@@ -1505,6 +1514,12 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\Odysseus\Asset\3DMesh.cpp">
+      <Filter>src\Odysseus\Asset</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Odysseus\Asset\LoadMeshHelper.cpp">
+      <Filter>src\Odysseus\Asset</Filter>
+    </ClCompile>
     <ClCompile Include="src\Odysseus\Core\Application.cpp">
       <Filter>src\Odysseus\Core</Filter>
     </ClCompile>
@@ -1637,10 +1652,5 @@
     <ClCompile Include="vendor\stb_image\stb_image.cpp">
       <Filter>vendor\stb_image</Filter>
     </ClCompile>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="IMPROVEMENTS_RENDERER2D_INIT.md" />
-    <None Include="RENDERER2D_INIT_QUICK_REFERENCE.md" />
-    <None Include="RENDERER2D_INIT_TECHNICAL_DETAILS.md" />
   </ItemGroup>
 </Project>

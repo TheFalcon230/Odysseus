@@ -16,6 +16,8 @@ namespace Odysseus
 		virtual void Unbind() override;
 
 		virtual uint32_t GetColorAttachmentRendererID(uint32_t index = 0) const override { ODC_CORE_ASSERT(index < ColorAttachments.size(), "") return ColorAttachments[index]; }
+		virtual void BindDepthAttachment(uint32_t slot) const override;
+		virtual void ClearDepth() override;
 
 		virtual const FramebufferSpecification& GetSpecification() const override { return m_Specification; }
 		virtual void Resize(uint32_t width, uint32_t height) override;
@@ -23,6 +25,9 @@ namespace Odysseus
 		uint32_t m_RendererID = 0;
 		//uint32_t m_ColorAttachment = 0;
 		uint32_t m_DepthAttachment = 0;
+		int m_PreviousDrawFramebuffer = 0;
+		int m_PreviousReadFramebuffer = 0;
+		int m_PreviousViewport[4] = {};
 		FramebufferSpecification m_Specification;
 
 		std::vector<FramebufferTextureSpecification> colorAttachmentSpecs;

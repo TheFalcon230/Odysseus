@@ -15,6 +15,9 @@ IncludeDir["yaml_cpp"] = "%{wks.location}/Odysseus/vendor/yaml-cpp/include"
 IncludeDir["ImGuizmo"] = "%{wks.location}/Odysseus/vendor/imguizmo"
 IncludeDir["Icons"] = "%{wks.location}/Odysseus/vendor/Icons"
 IncludeDir["VulkanSDK"] = "%{VULKAN_SDK}/Include"
+IncludeDir["Assimp"] = "%{wks.location}/vendor/Assimp/include"
+IncludeDir["BuiltAssimp"] = "%{wks.location}/vendor/Assimp/build/x64/include"
+IncludeDir["assimp"] = "%{wks.location}/vendor/Assimp/include"
 
 LibraryDir = {}
 
@@ -38,3 +41,6 @@ Library["WinSock"] = "Ws2_32.lib"
 Library["WinMM"] = "Winmm.lib"
 Library["WinVersion"] = "Version.lib"
 Library["BCrypt"] = "Bcrypt.lib"
+
+Library["assimp_debug"] = "%{wks.location}/vendor/Assimp/build/x64/lib/Debug/assimp-vc143-mtd.lib"
+Library["assimp_release"] = "%{wks.location}/vendor/Assimp/build/x64/lib/Release/assimp-vc143-mt.lib"

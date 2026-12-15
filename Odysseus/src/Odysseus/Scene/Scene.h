@@ -20,6 +20,7 @@ namespace Odysseus
 		Object CreatePointLight(std::string name = "");
 		Object CreateDirectionalLight(std::string name = "");
 		Object CreateSphere(std::string name = "");
+		Object CreateMesh(std::string filePath, std::string name = "");
 		void DestroyObject(Object object);
 
 		void UpdateEditor(Timestep time, EditorCamera& camera);
@@ -31,6 +32,7 @@ namespace Odysseus
 	private:
 		template<typename T>
 		void OnComponentAdded(Object object, T& component);
+		void RenderShadowPass();
 	private:
 		uint32_t viewportWidth = 0, viewportHeight = 0;
 

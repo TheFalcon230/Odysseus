@@ -213,12 +213,12 @@ namespace Odysseus
 			{
 				ImPlot::SetupAxes("Time (s)", "Execution time (ms)", xflags, yflags);
 				ImPlot::SetupAxisLimits(ImAxis_X1, t - 10, t, ImGuiCond_Always);
-				const int resultSize = m_ProfileResults.size();
+				const size_t resultSize = m_ProfileResults.size();
 
 				static std::vector<ScrollingBuffer> sbDatas;
 				sbDatas.resize(resultSize);
 
-				for (int i = 0; i < resultSize; i++)
+				for (size_t i = 0; i < resultSize; i++)
 				{
 					sbDatas[i].AddPoint(t, m_ProfileResults[i].ExecutionTime);
 					//ImPlot::SetNextFillStyle(IMPLOT_AUTO_COL, 1.0f);
@@ -392,10 +392,17 @@ namespace Odysseus
 					const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM");
 					if (payload)
 					{
-						const wchar_t* itemPath = (const wchar_t*)payload->Data;
-
-						OpenScene(std::filesystem::path(g_AssetsDirectory) / itemPath);
-
+						const wchar_t* itemPath = static_cast<const wchar_t*>(payload->Data);
+						const std::filesystem::path assetPath = (g_AssetsDirectory / itemPath).lexically_normal();
+						if (assetPath.extension() == ".odcmap")
+						{
+							OpenScene(assetPath);
+						}
+						else if (std::filesystem::is_regular_file(assetPath)
+							&& Asset::BatchLoader::IsFormatSupported(assetPath.extension().string()))
+						{
+							activeScene->CreateMesh(assetPath.string(), assetPath.stem().string());
+						}
 					}
 					ImGui::EndDragDropTarget();
 				}

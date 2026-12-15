@@ -2,6 +2,7 @@
 
 #include "ContentBrowserPanel.h"
 
+
 #include <imgui/imgui.h>
 
 #include <IconsFontAwesome6.h>
@@ -9,6 +10,32 @@
 namespace Odysseus
 {
 	extern const std::filesystem::path g_AssetsDirectory = "assets";
+
+	void ContentBrowserPanel::DisplayMeshInfo(const std::string& filePath)
+	{
+		try {
+			auto mesh = Asset::BatchLoader::Load(filePath);
+			if (mesh) {
+				ImGui::PushID(filePath.c_str());
+				float padding = 16.0f;
+				float cellSize = 32.0f + padding;
+
+				ODC_CORE_INFO("✓ {0} vertices | {1} indices", mesh->GetVertexCount(), mesh->GetIndexCount());
+				ImGui::TextColored(ImColor(0, 255, 0),
+					"✓ %u vertices | %u indices",
+					mesh->GetVertexCount(), mesh->GetIndexCount());
+				ImGui::PopID();
+			}
+		} catch (...) {
+			ImGui::PushID(filePath.c_str());
+			float padding = 16.0f;
+			float cellSize = 32.0f + padding;
+
+			ImGui::TextColored(ImColor(255, 0, 0),
+				"✗ Load failed");
+			ImGui::PopID();
+		}
+	}
 
 	ContentBrowserPanel::ContentBrowserPanel()
 		: m_CurrentDirectory(g_AssetsDirectory)
@@ -48,7 +75,14 @@ namespace Odysseus
 			auto relativePath = std::filesystem::relative(path, g_AssetsDirectory);
 			std::string filenameString = relativePath.filename().string();
 
-			const char* icon = p.is_directory() ? ICON_FA_FOLDER : ICON_FA_FILE;
+			// Detect 3D file extensions for cube icon
+			std::string fileExtension = path.extension().string();
+			bool is3DFile = fileExtension == ".obj" ||
+							fileExtension == ".fbx" ||
+							fileExtension == ".stl" ||
+							fileExtension == ".3ds";
+
+			const char* icon = p.is_directory() ? ICON_FA_FOLDER : (is3DFile ? ICON_FA_CUBE : ICON_FA_FILE);
 
 			ImGui::Button((std::string(icon) + "##" + filenameString).c_str(), {thumbnailSize, thumbnailSize});
 			ImGui::PopFont();
@@ -65,6 +99,12 @@ namespace Odysseus
 				if (p.is_directory())
 				{
 					m_CurrentDirectory /= path.filename();
+				}
+				else
+				{
+					// Load mesh info for 3D files
+					std::string filePath = std::filesystem::absolute(path).string();
+					DisplayMeshInfo(filePath);
 				}
 			}
 			ImGui::TextWrapped(filenameString.c_str());

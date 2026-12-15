@@ -35,7 +35,8 @@ project "Odysseus"
 	defines
 	{
 		"_CRT_SECURE_NO_WARNINGS",
-		"GLFW_INCLUDE_NONE"
+		"GLFW_INCLUDE_NONE",
+		"_SECURE_SCL=0"
 	}
 
 	includedirs
@@ -51,6 +52,7 @@ project "Odysseus"
 		"%{IncludeDir.entt}",
 		"%{IncludeDir.yaml_cpp}",
 		"%{IncludeDir.Assimp}",
+		"%{IncludeDir.BuiltAssimp}",
 		"%{IncludeDir.ImGuizmo}",
 		"%{IncludeDir.Icons}",
 		"%{IncludeDir.VulkanSDK}"
@@ -67,28 +69,26 @@ project "Odysseus"
 
 
 	filter "files:vendor/ImPlot/**.cpp"
-	flags { "NoPCH" }
+	enablepch "Off"
 
 	filter "files:vendor/imgui/**.cpp"
-	flags { "NoPCH" }
+	enablepch "Off"
 
 	filter "files:vendor/imguizmo/**.cpp"
-	flags { "NoPCH" }
+	enablepch "Off"
 
 	filter "system:windows"
 		systemversion "latest"
-
-		defines
-		{
-		}
 		
 		links
 		{
 			"%{Library.WinSock}",
 			"%{Library.WinMM}",
 			"%{Library.WinVersion}",
-			"%{Library.BCrypt}",
+			"%{Library.BCrypt}"
 		}
+
+		buildoptions { "/utf-8" }
 
 	filter "configurations:Debug"
 		defines "ODC_DEBUG"
@@ -97,6 +97,7 @@ project "Odysseus"
 
 		links
 		{
+			"%{Library.assimp_debug}",
 			"%{Library.ShaderC_Debug}",
 			"%{Library.SPIRV_Cross_Debug}",
 			"%{Library.SPIRV_Cross_GLSL_Debug}"
@@ -109,6 +110,7 @@ project "Odysseus"
 
 		links
 		{
+			"%{Library.assimp_release}",
 			"%{Library.ShaderC_Release}",
 			"%{Library.SPIRV_Cross_Release}",
 			"%{Library.SPIRV_Cross_GLSL_Release}"
@@ -121,6 +123,7 @@ project "Odysseus"
 
 		links
 		{
+			"%{Library.assimp_release}",
 			"%{Library.ShaderC_Release}",
 			"%{Library.SPIRV_Cross_Release}",
 			"%{Library.SPIRV_Cross_GLSL_Release}"

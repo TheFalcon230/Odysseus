@@ -24,7 +24,9 @@ project "OdysseusEngine"
 			"%{IncludeDir.entt}",
 			"%{IncludeDir.ImGuizmo}",
 			"%{IncludeDir.GLFW}",
-			"%{IncludeDir.Icons}"
+			"%{IncludeDir.Icons}",
+			"%{IncludeDir.Assimp}",
+			"%{IncludeDir.BuiltAssimp}"
 		}
 	
 		links
@@ -34,18 +36,23 @@ project "OdysseusEngine"
 	
 		filter "system:windows"
 			systemversion "latest"
+
+			buildoptions { "/utf-8" }
 	
 		filter "configurations:Debug"
 			defines "ODC_DEBUG"
 			runtime "Debug"
 			symbols "On"
-	
+			postbuildcommands { "{COPY} %{wks.location}/vendor/Assimp/build/x64/bin/Debug/assimp-vc143-mtd.dll %{cfg.targetdir}" }
+
 		filter "configurations:Release"
 			defines "ODC_RELEASE"
 			runtime "Release"
 			optimize "On"
-	
+			postbuildcommands { "{COPY} %{wks.location}/vendor/Assimp/build/x64/bin/Release/assimp-vc143-mt.dll %{cfg.targetdir}" }
+
 		filter "configurations:Dist"
 			defines "ODC_DIST"
 			runtime "Release"
 			optimize "On"
+			postbuildcommands { "{COPY} %{wks.location}/vendor/Assimp/build/x64/bin/Release/assimp-vc143-mt.dll %{cfg.targetdir}" }

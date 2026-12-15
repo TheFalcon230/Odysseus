@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Odysseus/Core/Core.h"
 #include <glm/glm.hpp>
 
 namespace Odysseus

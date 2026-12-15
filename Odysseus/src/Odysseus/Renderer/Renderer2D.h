@@ -57,6 +57,10 @@ namespace Odysseus
 		static void DrawCube(const glm::mat4& transform, const glm::vec4& color, int entityID = -1);
 
 		static void DrawSprite(const glm::mat4& transform, SpriteRendererComponent& src, int entityID);
+		static void DrawMesh(const glm::mat4& transform, MeshRendererComponent& src, int entityID);
+		static void BeginShadowPass(const glm::mat4& lightViewProjection, int directionalLightIndex);
+		static void DrawMeshShadow(const glm::mat4& transform, MeshRendererComponent& src, int entityID);
+		static void EndShadowPass();
 
 		static void DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, float radius = 100.0f, int entityID = -1);
 		static void DrawDirectionalLight(const glm::vec3& direction, const glm::vec3& color, float intensity, float radius = 100.0f, int entityID = -1);

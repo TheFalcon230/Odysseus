@@ -55,8 +55,11 @@ namespace Odysseus
 
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+				const float borderColor[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+				glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 			}
 
 			glFramebufferTexture2D(GL_FRAMEBUFFER, attachmentType, Utils::TextureTarget(isMultisampled), id, 0);
@@ -73,6 +76,7 @@ namespace Odysseus
 			case Odysseus::FramebufferTextureFormat::RBGA8:
 				return false;
 			case Odysseus::FramebufferTextureFormat::DEPTH24STENCIL8:
+			case Odysseus::FramebufferTextureFormat::DEPTH32F:
 				return true;
 			default:
 				return false;
@@ -101,6 +105,8 @@ namespace Odysseus
 				return GL_RED_INTEGER;
 			case Odysseus::FramebufferTextureFormat::DEPTH24STENCIL8:
 				return GL_DEPTH24_STENCIL8;
+			case Odysseus::FramebufferTextureFormat::DEPTH32F:
+				return GL_DEPTH_COMPONENT32F;
 			default:
 				ODC_CORE_ASSERT(false,"No format found")
 				return 0;
@@ -180,6 +186,9 @@ namespace Odysseus
 			case Odysseus::FramebufferTextureFormat::DEPTH24STENCIL8:
 				Utils::AttachDepthTexture(m_DepthAttachment, m_Specification.Samples, GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT, m_Specification.Width, m_Specification.Height);
 				break;
+			case Odysseus::FramebufferTextureFormat::DEPTH32F:
+				Utils::AttachDepthTexture(m_DepthAttachment, m_Specification.Samples, GL_DEPTH_COMPONENT32F, GL_DEPTH_ATTACHMENT, m_Specification.Width, m_Specification.Height);
+				break;
 			}
 
 		}
@@ -194,6 +203,7 @@ namespace Odysseus
 		{
 			// Depth pass only
 			glDrawBuffer(GL_NONE);
+			glReadBuffer(GL_NONE);
 		}
 
 		bool framebufferStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
@@ -204,15 +214,29 @@ namespace Odysseus
 
 	void OpenGLFramebuffer::Bind()
 	{
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &m_PreviousDrawFramebuffer);
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &m_PreviousReadFramebuffer);
+		glGetIntegerv(GL_VIEWPORT, m_PreviousViewport);
 		glBindFramebuffer(GL_FRAMEBUFFER, m_RendererID);
 		glViewport(0, 0, m_Specification.Width, m_Specification.Height);
-
-		
 	}
 
 	void OpenGLFramebuffer::Unbind()
 	{
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_PreviousDrawFramebuffer);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, m_PreviousReadFramebuffer);
+		glViewport(m_PreviousViewport[0], m_PreviousViewport[1], m_PreviousViewport[2], m_PreviousViewport[3]);
+	}
+
+	void OpenGLFramebuffer::BindDepthAttachment(uint32_t slot) const
+	{
+		glBindTextureUnit(slot, m_DepthAttachment);
+	}
+
+	void OpenGLFramebuffer::ClearDepth()
+	{
+		glClearDepth(1.0);
+		glClear(GL_DEPTH_BUFFER_BIT);
 	}
 
 	void OpenGLFramebuffer::Resize(uint32_t width, uint32_t height)

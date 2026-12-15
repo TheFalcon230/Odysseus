@@ -5,6 +5,7 @@
 #include "Odysseus/Renderer/Shader.h"
 #include "Odysseus/Renderer/UniformBuffer.h"
 #include "Odysseus/Renderer/RenderCommand.h"
+#include "Odysseus/Renderer/Framebuffer.h"
 
 #include "Odysseus/Scene/Components.h"
 
@@ -62,6 +63,22 @@ namespace Odysseus
 		int EntityID;
 	};
 
+	struct MeshVertex
+	{
+		glm::vec3 Position;
+		glm::vec4 Color;
+		glm::vec2 TexCoord;
+		float TexIndex;
+		float TilingFactor;
+		glm::vec3 Normal;
+		float Roughness;
+		float Metallic;
+		float AO;
+		int EntityID;
+		glm::vec3 Tangent;
+		glm::vec3 Bitangent;
+	};
+
 	struct Renderer2DData
 	{
 		static const uint32_t MaxQuadsPerDrawCall = 2000;
@@ -76,10 +93,12 @@ namespace Odysseus
 		Ref<VertexArray> SphereVertexArray;
 		Ref<VertexBuffer> vertexBuffer, sphereVertexBuffer;
 		Ref<Shader> unlitShader;
-		Ref<Shader> PBRShader;
+		Ref<Shader> PBRShader, ShadowShader;
+		Ref<Framebuffer> ShadowFramebuffer;
 		Ref<Texture2D> defaultAlbedoTexture, defaultNormalTexture, defaultORMTexture;
 
-		Ref<UniformBuffer> m_CameraBuffer, m_LightBuffer, m_MaterialBuffer;
+		Ref<UniformBuffer> m_CameraBuffer, m_LightBuffer, m_MaterialBuffer, m_ModelBuffer;
+		Ref<UniformBuffer> m_ShadowCameraBuffer, m_ShadowModelBuffer, m_ShadowDataBuffer;
 
 		uint32_t QuadIndexCount = 0;
 		uint32_t SphereIndexCount = 0;
@@ -108,20 +127,23 @@ namespace Odysseus
 			glm::vec3 CameraPosition;
 		};
 
-		struct LightData
+		struct ShadowBufferData
 		{
-			glm::vec3 Position = glm::vec3(0.0f);
-			glm::vec3 Color = glm::vec3(0.0f);
-			float Intensity = 0.0f;
+			glm::mat4 LightViewProjection = glm::mat4(1.0f);
+			glm::ivec4 Settings = glm::ivec4(0);
+		};
+		ShadowBufferData shadowData;
 
-			glm::vec3 DirectionalLightDirection = glm::vec3(0.0f, -1.0f, 0.0f);
-			glm::vec3 DirectionalLightColor = glm::vec3(0.0f);
-			float DirectionalLightIntensity = 0;
+		struct LightBufferData
+		{
+			std::array<glm::vec4, MaxLights> PointPositions{};
+			std::array<glm::vec4, MaxLights> PointColors{};
+			std::array<glm::vec4, MaxLights> DirectionalDirections{};
+			std::array<glm::vec4, MaxLights> DirectionalColors{};
+			glm::ivec4 Counts = glm::ivec4(0);
 		};
 
-
-		Ref<LightData> LightsToRender;
-
+		LightBufferData Lights;
 		CameraData cameraData;
 
 		Renderer2D::Statistics Stats;
@@ -138,6 +160,74 @@ namespace Odysseus
 
 	static Renderer2DData s_Data;
 	static glm::vec2 defaultTexCoord[] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
+
+	static void BindPBRShaderForRendering()
+	{
+		s_Data.PBRShader->Bind();
+		s_Data.PBRShader->SetInt("u_ShadowMap", 3);
+		s_Data.ShadowFramebuffer->BindDepthAttachment(3);
+	}
+
+	static bool EnsureMeshRenderData(MeshRendererComponent& src, int entityID)
+	{
+		if (src.RenderData)
+			return true;
+		if (!src.Mesh)
+			return false;
+
+		const Asset::MeshData& meshData = src.Mesh->GetMeshData();
+		if (meshData.vertices.empty() || meshData.indices.empty())
+			return false;
+		if (meshData.vertices.size() > std::numeric_limits<uint32_t>::max() / sizeof(MeshVertex)
+			|| meshData.indices.size() > std::numeric_limits<uint32_t>::max())
+		{
+			ODC_CORE_ERROR("Mesh is too large to upload: {0}", src.MeshPath);
+			return false;
+		}
+
+		std::vector<MeshVertex> vertices;
+		vertices.reserve(meshData.vertices.size());
+		for (const Asset::VertexPosition& source : meshData.vertices)
+		{
+			MeshVertex vertex{};
+			vertex.Position = source.pos;
+			vertex.Color = src.Color * source.color;
+			vertex.TexCoord = source.texCoord;
+			vertex.TexIndex = 0.0f;
+			vertex.TilingFactor = src.TilingFactor;
+			vertex.Normal = source.normal;
+			vertex.Roughness = src.Roughness;
+			vertex.Metallic = src.Metallic;
+			vertex.AO = src.AO;
+			vertex.EntityID = entityID;
+			vertex.Tangent = source.tangent;
+			vertex.Bitangent = source.bitangent;
+			vertices.emplace_back(vertex);
+		}
+
+		src.RenderData = VertexArray::Create();
+		auto vertexBuffer = VertexBuffer::Create(reinterpret_cast<float*>(vertices.data()), static_cast<uint32_t>(vertices.size() * sizeof(MeshVertex)));
+		vertexBuffer->SetLayout({
+			{ ShaderDataType::Float3, "a_Position" },
+			{ ShaderDataType::Float4, "a_Color" },
+			{ ShaderDataType::Float2, "a_TexCoord" },
+			{ ShaderDataType::Float, "a_TexIndex" },
+			{ ShaderDataType::Float, "a_TilingFactor" },
+			{ ShaderDataType::Float3, "a_Normal" },
+			{ ShaderDataType::Float, "a_Roughness" },
+			{ ShaderDataType::Float, "a_Metallic" },
+			{ ShaderDataType::Float, "a_AO" },
+			{ ShaderDataType::Int, "a_EntityID" },
+			{ ShaderDataType::Float3, "a_Tangent" },
+			{ ShaderDataType::Float3, "a_Bitangent" }
+		});
+		src.RenderData->AddVertexBuffer(vertexBuffer);
+
+		std::vector<uint32_t> indices = meshData.indices;
+		auto indexBuffer = IndexBuffer::Create(indices.data(), static_cast<uint32_t>(indices.size()));
+		src.RenderData->SetIndexBuffer(indexBuffer);
+		return true;
+	}
 
 	void Renderer2D::Init()
 	{
@@ -218,6 +308,14 @@ namespace Odysseus
 
 		//s_Data.unlitShader = Shader::Create("assets/shaders/Unlit.glsl");
 		s_Data.PBRShader = Shader::Create("assets/shaders/pbr.glsl");
+		s_Data.ShadowShader = Shader::Create("assets/shaders/shadow.glsl");
+
+		FramebufferSpecification shadowFramebufferSpec{};
+		shadowFramebufferSpec.Width = 2048;
+		shadowFramebufferSpec.Height = 2048;
+		shadowFramebufferSpec.Attachments = { FramebufferTextureFormat::DEPTH32F };
+		s_Data.ShadowFramebuffer = Framebuffer::Create(shadowFramebufferSpec);
+		BindPBRShaderForRendering();
 
 		s_Data.TextureSlots[0] = s_Data.defaultAlbedoTexture;
 
@@ -234,9 +332,11 @@ namespace Odysseus
 		CalculateSphereVertices();
 
 		s_Data.m_CameraBuffer = UniformBuffer::Create(sizeof(Renderer2DData::CameraData), 0, BufferUsageType::DYNAMIC_DRAW);
-		s_Data.m_LightBuffer = UniformBuffer::Create(sizeof(Renderer2DData::LightData), 1, BufferUsageType::DYNAMIC_DRAW);
-
-		s_Data.LightsToRender = CreateRef<Renderer2DData::LightData>();
+		s_Data.m_LightBuffer = UniformBuffer::Create(sizeof(Renderer2DData::LightBufferData), 1, BufferUsageType::DYNAMIC_DRAW);
+		s_Data.m_ModelBuffer = UniformBuffer::Create(sizeof(glm::mat4), 2, BufferUsageType::DYNAMIC_DRAW);
+		s_Data.m_ShadowDataBuffer = UniformBuffer::Create(sizeof(Renderer2DData::ShadowBufferData), 3, BufferUsageType::DYNAMIC_DRAW);
+		s_Data.m_ShadowCameraBuffer = UniformBuffer::Create(sizeof(glm::mat4), 4, BufferUsageType::DYNAMIC_DRAW);
+		s_Data.m_ShadowModelBuffer = UniformBuffer::Create(sizeof(glm::mat4), 5, BufferUsageType::DYNAMIC_DRAW);
 	}
 
 	void Renderer2D::Shutdown()
@@ -258,15 +358,27 @@ namespace Odysseus
 
 	void Renderer2D::BeginScene(const Camera& camera, glm::mat4 transform)
 	{
+		s_Data.shadowData.Settings = glm::ivec4(0);
+		s_Data.m_ShadowDataBuffer->SetData(0, sizeof(Renderer2DData::ShadowBufferData), &s_Data.shadowData);
+		s_Data.Lights = Renderer2DData::LightBufferData{};
+		s_Data.m_LightBuffer->SetData(0, sizeof(Renderer2DData::LightBufferData), &s_Data.Lights);
+		s_Data.cameraData.ViewProjection = camera.GetProjection() * glm::inverse(transform);
+		s_Data.cameraData.CameraPosition = glm::vec3(transform[3]);
 
-		//s_Data.unlitShader->Bind();
-		//s_Data.unlitShader->SetMat4("u_ViewProjection", camera.GetViewProjectionMatrix());
+		s_Data.PBRShader->Bind();
+		s_Data.m_CameraBuffer->Bind();
+		s_Data.m_CameraBuffer->SetData(0, sizeof(Renderer2DData::CameraData), &s_Data.cameraData);
+		s_Data.m_CameraBuffer->Unbind();
 
 		StartBatch();
 	}
 
 	void Renderer2D::BeginScene(const EditorCamera& camera)
 	{
+		s_Data.shadowData.Settings = glm::ivec4(0);
+		s_Data.m_ShadowDataBuffer->SetData(0, sizeof(Renderer2DData::ShadowBufferData), &s_Data.shadowData);
+		s_Data.Lights = Renderer2DData::LightBufferData{};
+		s_Data.m_LightBuffer->SetData(0, sizeof(Renderer2DData::LightBufferData), &s_Data.Lights);
 		s_Data.cameraData.ViewProjection = camera.GetViewProjection();
 		s_Data.cameraData.CameraPosition = camera.GetPosition();
 		//s_Data.cameraData.ModelMatrix = modelMatrix;
@@ -276,17 +388,6 @@ namespace Odysseus
 		s_Data.m_CameraBuffer->SetData(0, sizeof(Renderer2DData::CameraData), &(s_Data.cameraData));
 		s_Data.m_CameraBuffer->Unbind();
 
-		s_Data.m_LightBuffer->Bind();
-		if (s_Data.LightsToRender)
-		{
-			s_Data.m_LightBuffer->SetData(0, sizeof(glm::vec3), &s_Data.LightsToRender->Position);
-			s_Data.m_LightBuffer->SetData(sizeof(glm::vec3), sizeof(glm::vec3), &s_Data.LightsToRender->Color);
-			s_Data.m_LightBuffer->SetData(2 * sizeof(glm::vec3), sizeof(float), &s_Data.LightsToRender->Intensity);
-			s_Data.m_LightBuffer->SetData(2 * sizeof(glm::vec3) + sizeof(float), sizeof(glm::vec3), &s_Data.LightsToRender->DirectionalLightDirection);
-			s_Data.m_LightBuffer->SetData(3 * sizeof(glm::vec3) + sizeof(float), sizeof(glm::vec3), &s_Data.LightsToRender->DirectionalLightColor);
-			s_Data.m_LightBuffer->SetData(4 * sizeof(glm::vec3) + sizeof(float), sizeof(float), &s_Data.LightsToRender->DirectionalLightIntensity);
-		}
-		s_Data.m_LightBuffer->Unbind();
 
 		StartBatch();
 	}
@@ -294,6 +395,34 @@ namespace Odysseus
 	void Renderer2D::EndScene()
 	{
 		Flush();
+	}
+
+	void Renderer2D::BeginShadowPass(const glm::mat4& lightViewProjection, int directionalLightIndex)
+	{
+		s_Data.shadowData.LightViewProjection = lightViewProjection;
+		s_Data.shadowData.Settings = glm::ivec4(1, directionalLightIndex, 0, 0);
+		s_Data.m_ShadowDataBuffer->SetData(0, sizeof(Renderer2DData::ShadowBufferData), &s_Data.shadowData);
+		s_Data.m_ShadowCameraBuffer->SetData(0, sizeof(glm::mat4), glm::value_ptr(lightViewProjection));
+		s_Data.ShadowFramebuffer->Bind();
+		s_Data.ShadowFramebuffer->ClearDepth();
+		RenderCommand::SetPolygonOffset(true, 1.1f, 4.0f);
+		s_Data.ShadowShader->Bind();
+	}
+
+	void Renderer2D::DrawMeshShadow(const glm::mat4& transform, MeshRendererComponent& src, int entityID)
+	{
+		if (!EnsureMeshRenderData(src, entityID))
+			return;
+
+		s_Data.m_ShadowModelBuffer->SetData(0, sizeof(glm::mat4), glm::value_ptr(transform));
+		RenderCommand::DrawIndexed(src.RenderData);
+	}
+
+	void Renderer2D::EndShadowPass()
+	{
+		RenderCommand::SetPolygonOffset(false);
+		s_Data.ShadowFramebuffer->Unbind();
+		s_Data.ShadowFramebuffer->BindDepthAttachment(3);
 	}
 
 	void Renderer2D::Flush()
@@ -317,7 +446,9 @@ namespace Odysseus
 			else
 				s_Data.defaultORMTexture->Bind(2);
 
-			s_Data.PBRShader->Bind();
+			BindPBRShaderForRendering();
+			const glm::mat4 identity(1.0f);
+			s_Data.m_ModelBuffer->SetData(0, sizeof(glm::mat4), glm::value_ptr(identity));
 			RenderCommand::DrawIndexed(s_Data.quadVertexArray, s_Data.QuadIndexCount);
 			//s_Data.Stats.DrawCalls++;
 		}
@@ -340,7 +471,9 @@ namespace Odysseus
 			else
 				s_Data.defaultORMTexture->Bind(2);
 
-			s_Data.PBRShader->Bind();
+			BindPBRShaderForRendering();
+			const glm::mat4 identity(1.0f);
+			s_Data.m_ModelBuffer->SetData(0, sizeof(glm::mat4), glm::value_ptr(identity));
 			RenderCommand::DrawIndexed(s_Data.SphereVertexArray, s_Data.SphereIndexCount);
 		}
 		s_Data.Stats.DrawCalls++;
@@ -581,18 +714,50 @@ namespace Odysseus
 		}
 	}
 
+	void Renderer2D::DrawMesh(const glm::mat4& transform, MeshRendererComponent& src, int entityID)
+	{
+		if (!EnsureMeshRenderData(src, entityID))
+			return;
+
+		Flush();
+		BindPBRShaderForRendering();
+		s_Data.m_ModelBuffer->SetData(0, sizeof(glm::mat4), glm::value_ptr(transform));
+		(src.Albedo ? src.Albedo : s_Data.defaultAlbedoTexture)->Bind(0);
+		(src.NormalMap ? src.NormalMap : s_Data.defaultNormalTexture)->Bind(1);
+		(src.ORMMap ? src.ORMMap : s_Data.defaultORMTexture)->Bind(2);
+		RenderCommand::DrawIndexed(src.RenderData);
+	}
+
 	void Renderer2D::DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, float radius, int entityID)
 	{
-		s_Data.LightsToRender->Position = position;
-		s_Data.LightsToRender->Color = color;
-		s_Data.LightsToRender->Intensity = intensity;
+		(void)radius;
+		(void)entityID;
+		if (s_Data.Lights.Counts.x >= static_cast<int>(Renderer2DData::MaxLights))
+		{
+			ODC_CORE_WARN("Point light limit ({0}) reached; additional lights are ignored", Renderer2DData::MaxLights);
+			return;
+		}
+
+		const size_t index = static_cast<size_t>(s_Data.Lights.Counts.x++);
+		s_Data.Lights.PointPositions[index] = glm::vec4(position, intensity);
+		s_Data.Lights.PointColors[index] = glm::vec4(color, 1.0f);
+		s_Data.m_LightBuffer->SetData(0, sizeof(Renderer2DData::LightBufferData), &s_Data.Lights);
 	}
+
 	void Renderer2D::DrawDirectionalLight(const glm::vec3& direction, const glm::vec3& color, float intensity, float radius, int entityID)
 	{
-		// Render directional light;
-		s_Data.LightsToRender->DirectionalLightDirection = direction;
-		s_Data.LightsToRender->DirectionalLightColor = color;
-		s_Data.LightsToRender->DirectionalLightIntensity = intensity;
+		(void)radius;
+		(void)entityID;
+		if (s_Data.Lights.Counts.y >= static_cast<int>(Renderer2DData::MaxLights))
+		{
+			ODC_CORE_WARN("Directional light limit ({0}) reached; additional lights are ignored", Renderer2DData::MaxLights);
+			return;
+		}
+
+		const size_t index = static_cast<size_t>(s_Data.Lights.Counts.y++);
+		s_Data.Lights.DirectionalDirections[index] = glm::vec4(direction, intensity);
+		s_Data.Lights.DirectionalColors[index] = glm::vec4(color, 1.0f);
+		s_Data.m_LightBuffer->SetData(0, sizeof(Renderer2DData::LightBufferData), &s_Data.Lights);
 	}
 
 	void Renderer2D::DrawSphere(const glm::mat4& transform, const glm::vec4& color, int entityID)

@@ -210,6 +210,28 @@ namespace Odysseus
 			out << YAML::EndMap; // SpriteRendererComponent
 		}
 
+		if (object.HasComponent<MeshRendererComponent>())
+		{
+			out << YAML::Key << "MeshRendererComponent";
+			out << YAML::BeginMap;
+
+			auto& meshRenderer = object.GetComponent<MeshRendererComponent>();
+			out << YAML::Key << "MeshPath" << YAML::Value << meshRenderer.MeshPath;
+			out << YAML::Key << "Color" << YAML::Value << meshRenderer.Color;
+			out << YAML::Key << "TilingFactor" << YAML::Value << meshRenderer.TilingFactor;
+			out << YAML::Key << "Roughness" << YAML::Value << meshRenderer.Roughness;
+			out << YAML::Key << "Metallic" << YAML::Value << meshRenderer.Metallic;
+			out << YAML::Key << "AO" << YAML::Value << meshRenderer.AO;
+			if (meshRenderer.Albedo)
+				out << YAML::Key << "AlbedoPath" << YAML::Value << meshRenderer.Albedo->GetPath();
+			if (meshRenderer.NormalMap)
+				out << YAML::Key << "NormalMapPath" << YAML::Value << meshRenderer.NormalMap->GetPath();
+			if (meshRenderer.ORMMap)
+				out << YAML::Key << "ORMMapPath" << YAML::Value << meshRenderer.ORMMap->GetPath();
+
+			out << YAML::EndMap;
+		}
+
 		if (object.HasComponent<PointLightComponent>())
 		{
 			out << YAML::Key << "PointLightComponent";
@@ -357,6 +379,31 @@ namespace Odysseus
 
 					if (spriteRendererComponent["Roughness"])
 						src.Roughness = spriteRendererComponent["Roughness"].as<float>();
+				}
+
+				auto meshRendererComponent = entity["MeshRendererComponent"];
+				if (meshRendererComponent && meshRendererComponent["MeshPath"])
+				{
+					auto& meshRenderer = deserializedEntity.AddComponent<MeshRendererComponent>();
+					meshRenderer.MeshPath = meshRendererComponent["MeshPath"].as<std::string>();
+					if (!meshRenderer.MeshPath.empty())
+						meshRenderer.Mesh = Asset::BatchLoader::Load(meshRenderer.MeshPath);
+					if (meshRendererComponent["Color"])
+						meshRenderer.Color = meshRendererComponent["Color"].as<glm::vec4>();
+					if (meshRendererComponent["TilingFactor"])
+						meshRenderer.TilingFactor = meshRendererComponent["TilingFactor"].as<float>();
+					if (meshRendererComponent["Roughness"])
+						meshRenderer.Roughness = meshRendererComponent["Roughness"].as<float>();
+					if (meshRendererComponent["Metallic"])
+						meshRenderer.Metallic = meshRendererComponent["Metallic"].as<float>();
+					if (meshRendererComponent["AO"])
+						meshRenderer.AO = meshRendererComponent["AO"].as<float>();
+					if (meshRendererComponent["AlbedoPath"])
+						meshRenderer.Albedo = Texture2D::Create(meshRendererComponent["AlbedoPath"].as<std::string>());
+					if (meshRendererComponent["NormalMapPath"])
+						meshRenderer.NormalMap = Texture2D::Create(meshRendererComponent["NormalMapPath"].as<std::string>());
+					if (meshRendererComponent["ORMMapPath"])
+						meshRenderer.ORMMap = Texture2D::Create(meshRendererComponent["ORMMapPath"].as<std::string>());
 				}
 
 				auto pointLightComponent = entity["PointLightComponent"];

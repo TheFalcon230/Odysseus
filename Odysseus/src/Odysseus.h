@@ -23,6 +23,8 @@
 #include "Odysseus/Scene/Entity.h"
 #include "Odysseus/Scene/ScriptableObject.h"
 #include "Odysseus/Scene/Components.h"
+// ---Asset Loading------------------
+#include "Odysseus/Asset/3DMesh.h"
 // ---Renderer------------------------
 #include "Odysseus/Renderer/Renderer.h"
 #include "Odysseus/Renderer/Renderer2D.h"

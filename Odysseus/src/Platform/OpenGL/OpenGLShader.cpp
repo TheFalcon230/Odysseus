@@ -4,6 +4,7 @@
 #include "Odysseus/Core/Timer.h"
 
 #include <fstream>
+#include <functional>
 #include <glad/glad.h>
 #include <glm/gtc/type_ptr.hpp>
 #include <shaderc/shaderc.hpp>
@@ -301,7 +302,8 @@ namespace Odysseus
 		for (auto&& [stage, source] : shaderSources)
 		{
 			std::filesystem::path shaderFilePath = m_FilePath;
-			std::filesystem::path cachedPath = cacheDirectory / (shaderFilePath.filename().string() + Utils::GLShaderStageCachedVulkanFileExtension(stage));
+			const size_t sourceHash = std::hash<std::string>{}(source);
+			std::filesystem::path cachedPath = cacheDirectory / (shaderFilePath.filename().string() + "." + std::to_string(sourceHash) + Utils::GLShaderStageCachedVulkanFileExtension(stage));
 
 			std::ifstream in(cachedPath, std::ios::in | std::ios::binary);
 			if (in.is_open())
@@ -358,7 +360,9 @@ namespace Odysseus
 		for (auto&& [stage, spirv] : m_VulkanSPIRV)
 		{
 			std::filesystem::path shaderFilePath = m_FilePath;
-			std::filesystem::path cachedPath = cacheDirectory / (shaderFilePath.filename().string() + Utils::GLShaderStageCachedOpenGLFileExtension(stage));
+			const std::string spirvBytes(reinterpret_cast<const char*>(spirv.data()), spirv.size() * sizeof(uint32_t));
+			const size_t spirvHash = std::hash<std::string>{}(spirvBytes);
+			std::filesystem::path cachedPath = cacheDirectory / (shaderFilePath.filename().string() + "." + std::to_string(spirvHash) + Utils::GLShaderStageCachedOpenGLFileExtension(stage));
 
 			std::ifstream in(cachedPath, std::ios::in | std::ios::binary);
 			if (in.is_open())

@@ -20,7 +20,10 @@ namespace Odysseus
 		{
 			s_RendererAPI->Clear();
 		}
-
+		ODYSSEUS_API inline static void SetPolygonOffset(bool enabled, float factor = 0.0f, float units = 0.0f)
+		{
+			s_RendererAPI->SetPolygonOffset(enabled, factor, units);
+		}
 
 		ODYSSEUS_API inline static void DrawIndexed(const Ref<VertexArray>& vertexArray, uint32_t indexCount = 0)
 		{

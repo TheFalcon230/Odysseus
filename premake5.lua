@@ -17,10 +17,7 @@ workspace "Odysseus"
 		".editorconfig"
 	}
 
-	flags
-	{
-		"MultiProcessorCompile"
-	}
+	multiprocessorcompile "On"
 
 outputdir = "%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
 
@@ -31,7 +28,7 @@ group "Dependencies"
 	include "Odysseus/vendor/GLAD"
 	include "Odysseus/vendor/imgui"
 	include "Odysseus/vendor/yaml-cpp"
-	--include "Odysseus/vendor/assimp"
+	include "vendor/Assimp"
 group ""
 
 include "Odysseus"
