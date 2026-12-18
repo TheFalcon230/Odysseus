@@ -24,6 +24,18 @@ namespace Odysseus
 		{
 			s_RendererAPI->SetPolygonOffset(enabled, factor, units);
 		}
+		ODYSSEUS_API inline static void SetDepthTest(bool enabled)
+		{
+			s_RendererAPI->SetDepthTest(enabled);
+		}
+		ODYSSEUS_API inline static void SetDepthWrite(bool enabled)
+		{
+			s_RendererAPI->SetDepthWrite(enabled);
+		}
+		ODYSSEUS_API inline static void SetBlend(bool enabled)
+		{
+			s_RendererAPI->SetBlend(enabled);
+		}
 
 		ODYSSEUS_API inline static void DrawIndexed(const Ref<VertexArray>& vertexArray, uint32_t indexCount = 0)
 		{

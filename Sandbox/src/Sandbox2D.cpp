@@ -36,7 +36,6 @@ Sandbox2D::Sandbox2D()
 
 void Sandbox2D::OnAttach()
 {
-	testQuad = Odysseus::CreateRef<Odysseus::QuadProperties>();
 	m_Texture = Odysseus::Texture2D::Create("assets/textures/TestImage.png");
 	T_Spritesheet = Odysseus::Texture2D::Create("assets/textures/RPG_Sheet.png");
 
@@ -47,7 +46,6 @@ void Sandbox2D::OnAttach()
 	Sp_Bush_01 = Odysseus::Sprite::CreateFromCoords(T_Spritesheet, glm::vec2{ 2, 3 }, glm::vec2(128.f));
 	s_TextureMap['D'] = Odysseus::Sprite::CreateFromCoords(T_Spritesheet, glm::vec2{ 6, 11 }, glm::vec2(128.f));
 	s_TextureMap['W'] = Odysseus::Sprite::CreateFromCoords(T_Spritesheet, glm::vec2{ 11, 11 }, glm::vec2(128.f));
-	testQuad->sprite = Sp_Bush_01;
 
 	Odysseus::FramebufferSpecification fbSpec;
 	fbSpec.Width = 1280;
@@ -92,9 +90,9 @@ void Sandbox2D::OnUpdate(Odysseus::Timestep updateTime)
 					sprite = s_TextureMap[tile];
 				else
 					sprite = Sp_Bush_01;
-				testQuad->sprite = sprite;
-				testQuad->transform = glm::translate(glm::mat4(1.0f), glm::vec3(static_cast<float>(x), static_cast<float>(y), 0.0f));
-				Odysseus::Renderer2D::DrawQuad(testQuad->transform, sprite->GetTexture());
+				Odysseus::SpriteRendererComponent spriteRenderer(glm::vec4(1.0f), sprite->GetTexture());
+				const glm::mat4 transform = glm::translate(glm::mat4(1.0f), glm::vec3(static_cast<float>(x), static_cast<float>(y), 0.0f));
+				//Odysseus::Renderer2D::DrawSprite(transform, spriteRenderer, -1);
 			}
 		}
 		Odysseus::Renderer2D::EndScene();

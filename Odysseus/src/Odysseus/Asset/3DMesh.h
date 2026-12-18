@@ -42,6 +42,12 @@ namespace Odysseus
 			MeshFormat format = MeshFormat::Undefined;
 		};
 
+		struct LocalBounds
+		{
+			glm::vec3 Min = glm::vec3(0.0f);
+			glm::vec3 Max = glm::vec3(0.0f);
+		};
+
 		class ODYSSEUS_API I3DMesh
 		{
 		public:
@@ -52,11 +58,14 @@ namespace Odysseus
 			virtual uint32_t GetIndexCount() const = 0;
 			virtual MeshFormat GetFormat() const = 0;
 			virtual const MeshData& GetMeshData() const = 0;
+			const LocalBounds& GetLocalBounds() const;
 
 		protected:
 			I3DMesh(const std::string& filePath);
+			void RecalculateLocalBounds(const MeshData& meshData);
 
 			std::string m_FilePath;
+			LocalBounds m_LocalBounds;
 		};
 
 		class ODYSSEUS_API DXMesh : public I3DMesh

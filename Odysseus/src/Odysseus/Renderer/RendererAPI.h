@@ -18,6 +18,9 @@ namespace Odysseus
 		virtual void SetClearColor(const glm::vec4& color) = 0;
 		virtual void Clear() = 0;
 		virtual void SetPolygonOffset(bool enabled, float factor = 0.0f, float units = 0.0f) = 0;
+		virtual void SetDepthTest(bool enabled) = 0;
+		virtual void SetDepthWrite(bool enabled) = 0;
+		virtual void SetBlend(bool enabled) = 0;
 
 		virtual void DrawIndexed(const Ref<VertexArray>& vertexArray, uint32_t indexCount = 0) = 0;
 

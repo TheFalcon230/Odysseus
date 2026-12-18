@@ -14,6 +14,9 @@ namespace Odysseus
 
 		virtual void Clear() override;
 		virtual void SetPolygonOffset(bool enabled, float factor = 0.0f, float units = 0.0f) override;
+		virtual void SetDepthTest(bool enabled) override;
+		virtual void SetDepthWrite(bool enabled) override;
+		virtual void SetBlend(bool enabled) override;
 
 		virtual void DrawIndexed(const Ref<VertexArray>& vertexArray, uint32_t indexCount = 0) override;
 

@@ -5,6 +5,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include "Odysseus/Scene/SceneSerializer.h"
+#include "Odysseus/Renderer/Renderer2D.h"
 #include "Odysseus/Utils/PlatformUtils.h"
 
 
@@ -46,11 +47,12 @@ namespace Odysseus
 			auto sceneFilePath = commandLineArgs[1];
 			OpenScene(sceneFilePath);
 		}
+		else
+		{
+			OpenScene("assets/scenes/Test.odcmap");
+		}
 
-		mainCameraEditor = EditorCamera(30.0f, 1.778f, 0.1f, 1000.0f);
-
-		auto sphere = activeScene->CreateSphere("Test Sphere");
-		ETestSquare = sphere;
+		mainCameraEditor = EditorCamera(30.0f, 1.778f, 0.1f, 100000.0f);
 
 		hierarchyPanel.SetContext(activeScene);
 		windowTitleBar.SetContext(this);
@@ -85,7 +87,6 @@ namespace Odysseus
 				m_CameraController.OnUpdate(updateTime);
 			}
 			mainCameraEditor.Update(updateTime);
-			activeScene->UpdateEditor(updateTime, mainCameraEditor);
 		}
 
 		Renderer2D::ResetStats();
@@ -101,6 +102,7 @@ namespace Odysseus
 
 
 		activeScene->UpdateEditor(updateTime, mainCameraEditor);
+
 		{
 			PROFILE_SCOPE("Renderer Draw");
 
@@ -122,6 +124,13 @@ namespace Odysseus
 		}
 
 		m_Framebuffer->Unbind();
+		if (bIsSSGIEnabled || bIsSSGIDebugView)
+		{
+			// 5. Post-processing pass
+			Renderer2D::BeginRenderPass(Renderer2D::RenderPass::PostProcessing);
+			Renderer2D::ApplySSGI(*m_Framebuffer, mainCameraEditor.GetViewProjection(), mainCameraEditor.GetPosition(), bIsSSGIDebugView, ssgiSettings);
+			Renderer2D::EndRenderPass(Renderer2D::RenderPass::PostProcessing);
+		}
 	}
 
 	void EditorLayer::OnImGuiRender()
@@ -259,8 +268,34 @@ namespace Odysseus
 			float IconSize = 16.0f;
 			if (ImGui::BeginChild("##ViewportToolbar", ImVec2(avail.x, IconSize + 2.0f), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground))
 			{
-				ImGui::SetCursorPosX(avail.x * 0.75f);
 				ImGui::PushFont(io.Fonts->Fonts[1], IconSize);
+
+				const ImGuiStyle& style = ImGui::GetStyle();
+				const auto buttonTextWidth = [](const char* text)
+				{
+					return ImGui::CalcTextSize(text).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+				};
+
+				float toolbarWidth = 0.0f;
+				toolbarWidth += buttonTextWidth(ICON_FA_ARROW_POINTER);
+				toolbarWidth += style.ItemSpacing.x;
+				toolbarWidth += buttonTextWidth(ICON_FA_ARROWS_UP_DOWN_LEFT_RIGHT);
+				toolbarWidth += style.ItemSpacing.x;
+				toolbarWidth += buttonTextWidth(ICON_FA_ROTATE);
+				toolbarWidth += style.ItemSpacing.x;
+				toolbarWidth += buttonTextWidth(ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER);
+				toolbarWidth += 12.0f;
+				toolbarWidth += buttonTextWidth(iGizmoMode == ImGuizmo::LOCAL ? ICON_FA_CUBE : ICON_FA_GLOBE);
+				toolbarWidth += 12.0f;
+				toolbarWidth += buttonTextWidth(ICON_FA_TABLE_CELLS) + ImGui::CalcTextSize("50").x;
+				toolbarWidth += 12.0f;
+				toolbarWidth += buttonTextWidth(ICON_FA_ROTATE) + ImGui::CalcTextSize("10").x;
+				toolbarWidth += 12.0f;
+				toolbarWidth += buttonTextWidth(ICON_FA_MAXIMIZE) + ImGui::CalcTextSize("0.5").x;
+				toolbarWidth += 12.0f;
+				toolbarWidth += buttonTextWidth(ICON_FA_VIDEO);
+
+				ImGui::SetCursorPosX(ImMax(0.0f, avail.x - toolbarWidth));
 				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ODYSSEUS_HOVERED_BUTTON_COLOR);
 				ImGui::PushStyleColor(ImGuiCol_ButtonActive, ODYSSEUS_ACTIVE_BUTTON_COLOR);
 
@@ -352,14 +387,39 @@ namespace Odysseus
 				}
 				ImVec2 button_pos = ImGui::GetItemRectMin();
 				ImVec2 button_size = ImGui::GetItemRectSize();
-				ImGui::SetNextWindowSize(ImVec2(200, 100));
+				ImGui::SetNextWindowPos(ImVec2(button_pos.x, button_pos.y + button_size.y), ImGuiCond_Appearing);
 				if (ImGui::BeginPopupContextItem("##EditorCameraSettings"))
 				{
-					ImGui::SetWindowPos(ImVec2(button_pos.x, button_pos.y + button_size.y));
 
-					ImGui::Text("Camera settings						");
-					mainCameraEditor.SetFOV(DrawFloatControl("Field of view", mainCameraEditor.GetFOV(), 45.0f, 0.0f, 100.0f, 10));
-					mainCameraEditor.SetFarClip(DrawFloatControl("Far clip", mainCameraEditor.GetFarClip(), 1000.0f, 10.0f, 1500.0f, 10));
+					ImGui::Text("Viewport Settings");
+					mainCameraEditor.SetFOV(DrawFloatControl("Field of view", mainCameraEditor.GetFOV(), 45.0f, 0.0f, 100.0f));
+					mainCameraEditor.SetFarClip(DrawFloatControl("Far clip", mainCameraEditor.GetFarClip(), 100000.0f, 10.0f, 150000.0f));
+
+					ImGui::Checkbox("Enable SSGI", &bIsSSGIEnabled);
+					if(ImGui::IsItemHovered())
+						ImGui::SetTooltip("Enable screen-space global illumination");
+
+					if (bIsSSGIEnabled)
+					{
+						if (ImGui::CollapsingHeader("SSGI Parameters", ImGuiTreeNodeFlags_DefaultOpen))
+						{
+							ImGui::Checkbox("Debug SSGI Rays", &bIsSSGIDebugView);
+							if (ImGui::IsItemHovered())
+								ImGui::SetTooltip("Enable SSGI debug visualization");
+
+							float collumWidth = 900.f;
+							ssgiSettings.Intensity = DrawFloatControl("Intensity", ssgiSettings.Intensity, 4.0f, 0.0f, 16.0f, collumWidth);
+							ssgiSettings.RayCount = DrawIntControl("Ray count", ssgiSettings.RayCount, 8, 1, 32, collumWidth);
+							ssgiSettings.StepCount = DrawIntControl("Steps per ray", ssgiSettings.StepCount, 16, 1, 64, collumWidth);
+							ssgiSettings.MinRayLength = DrawFloatControl("Minimum ray length", ssgiSettings.MinRayLength, 4.0f, 0.1f, 20.0f, collumWidth);
+							ssgiSettings.MaxRayLength = DrawFloatControl("Maximum ray length", ssgiSettings.MaxRayLength, 40.0f, 1.0f, 100.0f, collumWidth);
+							ssgiSettings.RayLengthScale = DrawFloatControl("Ray length / pixel scale", ssgiSettings.RayLengthScale, 64.0f, 1.0f, 128.0f, collumWidth);
+							ssgiSettings.BaseThickness = DrawFloatControl("Base thickness", ssgiSettings.BaseThickness, 0.25f, 0.01f, 2.0f, collumWidth);
+							ssgiSettings.PixelThicknessScale = DrawFloatControl("Pixel thickness scale", ssgiSettings.PixelThicknessScale, 0.0f, 0.0f, 10.0f, collumWidth);
+							ssgiSettings.RayOriginBias = DrawFloatControl("Ray origin bias", ssgiSettings.RayOriginBias, 0.0f, 0.0f, 0.5f, collumWidth);
+							ssgiSettings.ThicknessDistanceScale = DrawFloatControl("Thickness distance scale", ssgiSettings.ThicknessDistanceScale, 0.0f, 0.0f, 1.0f, collumWidth);
+						}
+					}
 					ImGui::EndPopup();
 				}
 				ImGui::PopFont();
@@ -640,6 +700,39 @@ namespace Odysseus
 
 		ImGui::SameLine();
 		ImGui::DragFloat("##float", &value, 0.1f, min, max, "%0.2f");
+
+		ImGui::Columns(1);
+		ImGui::PopID();
+
+		return value;
+	}
+
+	int EditorLayer::DrawIntControl(const std::string& label, int currentValue, int resetValue, int min, int max, float columnWidth)
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		auto boldFont = io.Fonts->Fonts[0];
+
+		ImVec2 avail = ImGui::GetContentRegionAvail();
+
+		int value = currentValue;
+
+		ImGui::PushID(label.c_str());
+		ImGui::Columns(2);
+
+		ImGui::SetColumnWidth(0, avail.x * 0.5f);
+		if (ImGui::Button(label.c_str(), ImVec2(avail.x * 0.5f, 0.0f)))
+		{
+			value = resetValue;
+		}
+		ImGui::NextColumn();
+
+		ImGui::SetColumnWidth(0, avail.x * 0.5f);
+
+		float lineHeight = GImGui->Style.FontSizeBase + GImGui->Style.FramePadding.y * 2;
+		ImVec2 buttonSize = { lineHeight + 3.0f, lineHeight };
+
+		ImGui::SameLine();
+		ImGui::DragInt("##int", &value, 1, min, max);
 
 		ImGui::Columns(1);
 		ImGui::PopID();

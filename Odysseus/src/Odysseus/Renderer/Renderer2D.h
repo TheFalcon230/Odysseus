@@ -10,36 +10,19 @@
 
 namespace Odysseus
 {
-	struct QuadProperties
-	{
-		glm::mat4 transform = glm::mat4(1.0f);
-		Ref<Texture2D> texture;
-		Ref<Sprite> sprite;
-		glm::vec4 baseColor = glm::vec4(1.0f);
-		float tilingFactor = 1.0f;
-		QuadProperties()
-		{
-		}
-	};
-
-	// Material properties structure for organized sphere material configuration
-	struct MaterialProperties
-	{
-		float roughness = 0.5f;
-		float metallic = 0.5f;
-		float ao = 0.0f;
-		float tilingFactor = 1.0f;
-
-		MaterialProperties() = default;
-		MaterialProperties(float r, float m, float a, float t)
-			: roughness(r), metallic(m), ao(a), tilingFactor(t) {}
-	};
+	class Framebuffer;
 
 	class ODYSSEUS_API Renderer2D
 	{
 	public:
-
-		
+		enum class RenderPass
+		{
+			Shadow,
+			Geometry,
+			Lighting,
+			Transparent,
+			PostProcessing
+		};
 
 		static void Init();
 		static void Shutdown();
@@ -48,40 +31,41 @@ namespace Odysseus
 		static void BeginScene(const OrthographicCamera& camera);
 		static void BeginScene(const EditorCamera& camera);
 		static void EndScene();
+		static void BeginRenderPass(RenderPass pass);
+		static void EndRenderPass(RenderPass pass);
 		static void Flush();
 
-		// Primitives
-		static void DrawQuad(const glm::mat4& transform, const glm::vec4& color, int entityID = -1);
-		static void DrawQuad(const glm::mat4& transform, const Ref<Texture2D>& texture, const Ref<Texture2D>& normalMap = nullptr, const Ref<Texture2D>& ormMap = nullptr, float Roughness = 0.5f, float Metallic = 0.5f, float AO = 0.0f, float tilingFactor = 1.0f, const glm::vec4& tintColor = glm::vec4(1.0f), int entityID = -1);
-
-		static void DrawCube(const glm::mat4& transform, const glm::vec4& color, int entityID = -1);
-
 		static void DrawSprite(const glm::mat4& transform, SpriteRendererComponent& src, int entityID);
+		static void DrawSprite(const glm::mat4& transform, const Ref<Texture2D>& texture, int entityID = -1);
 		static void DrawMesh(const glm::mat4& transform, MeshRendererComponent& src, int entityID);
-		static void BeginShadowPass(const glm::mat4& lightViewProjection, int directionalLightIndex);
+		static constexpr uint32_t MaxPointLights = 16;
+		static constexpr uint32_t DirectionalShadowCascadeCount = 4;
+		static bool SetDirectionalShadowResolution(uint32_t resolution);
+		static uint32_t GetDirectionalShadowResolution();
+		static void BeginShadowPass(const glm::mat4& lightViewProjection, int directionalLightIndex, float lightDepthRange, uint32_t shadowMapResolution, float worldUnitPerTexel, int cascadeIndex, float cascadeFarDistance);
+		static void BeginPointShadowFace(const glm::mat4& lightViewProjection, const glm::vec3& lightPosition, float farPlane, int pointLightIndex, uint32_t faceIndex, uint32_t shadowMapResolution);
+		static void DrawSpriteShadow(const glm::mat4& transform);
 		static void DrawMeshShadow(const glm::mat4& transform, MeshRendererComponent& src, int entityID);
 		static void EndShadowPass();
 
+		struct SSGISettings
+		{
+			float Intensity = 4.0f;
+			int RayCount = 8;
+			int StepCount = 16;
+			float MinRayLength = 4.0f;
+			float MaxRayLength = 40.0f;
+			float RayLengthScale = 64.0f;
+			float BaseThickness = 0.25f;
+			float PixelThicknessScale = 3.0f;
+			float RayOriginBias = 0.035f;
+			float ThicknessDistanceScale = 0.15f;
+		};
+
+		static void ApplySSGI(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, const glm::vec3& cameraPosition, bool debugView, const SSGISettings& settings);
+
 		static void DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, float radius = 100.0f, int entityID = -1);
 		static void DrawDirectionalLight(const glm::vec3& direction, const glm::vec3& color, float intensity, float radius = 100.0f, int entityID = -1);
-
-		// Sphere rendering overloads
-		// Simple solid color sphere
-		static void DrawSphere(const glm::mat4& transform, const glm::vec4& color, int entityID = -1);
-
-		// Textured sphere with material properties and normal/ORM maps
-		static void DrawSphere(
-			const glm::mat4& transform,
-			const Ref<Texture2D>& albedo,
-			const MaterialProperties& materials = MaterialProperties(),
-			const Ref<Texture2D>& normalMap = nullptr,
-			const Ref<Texture2D>& ormMap = nullptr,
-			const glm::vec4& tintColor = glm::vec4(1.0f),
-			int entityID = -1
-		);
-
-		// Component-based sphere rendering
-		static void DrawSphere(const glm::mat4& transform, const SphereRendererComponent& src, int entityID);
 
 		//Stats
 		struct Statistics
@@ -99,7 +83,5 @@ namespace Odysseus
 	private:
 		static void NextBatch();
 		static void StartBatch();
-
-		static void CalculateSphereVertices();
 	};
 }

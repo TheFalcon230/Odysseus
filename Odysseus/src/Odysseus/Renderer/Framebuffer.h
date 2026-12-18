@@ -10,6 +10,7 @@ namespace Odysseus
 
 		// Color
 		RBGA8,
+		RGBA16F,
 		RED_INTEGER,
 
 		// Depth/Stencil
@@ -61,7 +62,9 @@ namespace Odysseus
 		virtual void ClearAttachment(uint32_t attachmentIndex, int value) = 0;
 
 		virtual uint32_t GetColorAttachmentRendererID(uint32_t index = 0) const = 0;
+		virtual void BindColorAttachment(uint32_t slot, uint32_t index = 0) const = 0;
 		virtual void BindDepthAttachment(uint32_t slot) const = 0;
+		virtual void CopyColorAttachmentTo(Framebuffer& destination, uint32_t sourceIndex = 0, uint32_t destinationIndex = 0) const = 0;
 		virtual void ClearDepth() = 0;
 
 		virtual void Bind() = 0;

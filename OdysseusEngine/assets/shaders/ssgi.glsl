@@ -1,0 +1,254 @@
+#type vertex
+#version 450 core
+
+// Full-screen triangle-quad vertex shader. a_Position is [-1, 1] on each axis.
+layout(location = 0) in vec2 a_Position;
+layout(location = 0) out vec2 v_TexCoord;
+
+void main()
+{
+	v_TexCoord = a_Position * 0.5f + 0.5f;
+	gl_Position = vec4(a_Position, 0.0f, 1.0f);
+}
+
+#type fragment
+#version 450 core
+
+layout(location = 0) in vec2 v_TexCoord;
+layout(location = 0) out vec4 FragColor;
+
+// Scene buffers used to reconstruct surface positions and sample indirect radiance.
+layout(binding = 0) uniform sampler2D u_SceneColor;
+layout(binding = 1) uniform sampler2D u_SceneDepth;
+layout(binding = 2) uniform sampler2D u_GIInput;
+uniform int u_SSGIPass;
+uniform int u_FilterStep;
+
+// Settings mapping:
+// u_SSGISettings.x = debug view, y = ray count, z = step count, w = minimum ray length.
+// u_SSGIParameters.x = maximum ray length, y = ray length scale, z = base thickness,
+// w = pixel-based thickness scale.
+// u_SSGISurfaceParameters.x = ray-origin normal bias, y = thickness growth with distance.
+layout(std140, binding = 6) uniform SSGIData
+{
+	mat4 u_ViewProjection;
+	mat4 u_InverseViewProjection;
+	vec4 u_CameraPositionAndIntensity;
+	vec4 u_SSGISettings;
+	vec4 u_SSGIParameters;
+	vec4 u_SSGISurfaceParameters;
+};
+
+// Convert a depth-buffer UV and depth value back into a world-space position.
+vec3 ReconstructWorldPosition(vec2 uv, float depth)
+{
+	vec4 clipPosition = vec4(uv * 2.0f - 1.0f, depth * 2.0f - 1.0f, 1.0f);
+	vec4 worldPosition = u_InverseViewProjection * clipPosition;
+	return worldPosition.xyz / worldPosition.w;
+}
+
+// Build a tangent-space direction around the surface normal; height favors grazing or normal rays.
+vec3 BuildHemisphereDirection(vec3 normal, float angle, float height)
+{
+	vec3 tangent = normalize(cross(normal, abs(normal.y) < 0.99f ? vec3(0.0f, 1.0f, 0.0f) : vec3(1.0f, 0.0f, 0.0f)));
+	vec3 bitangent = cross(normal, tangent);
+	float radius = sqrt(max(1.0f - height * height, 0.0f));
+	return normalize(tangent * cos(angle) * radius + bitangent * sin(angle) * radius + normal * height);
+}
+
+// Stable low-cost per-pixel noise used to vary ray rotation and elevation.
+float Hash(vec2 value)
+{
+	return fract(sin(dot(value, vec2(12.9898f, 78.233f))) * 43758.5453f);
+}
+
+// Reconstruct the surface normal at a sampled screen-space position.
+vec3 ReconstructNormal(vec2 uv)
+{
+	vec2 texel = 1.0f / vec2(textureSize(u_SceneDepth, 0));
+	float depth = texture(u_SceneDepth, uv).r;
+	float depthRight = texture(u_SceneDepth, uv + vec2(texel.x, 0.0f)).r;
+	float depthUp = texture(u_SceneDepth, uv + vec2(0.0f, texel.y)).r;
+	if (depth >= 0.999999f || depthRight >= 0.999999f || depthUp >= 0.999999f)
+		return vec3(0.0f);
+
+	vec3 position = ReconstructWorldPosition(uv, depth);
+	vec3 positionRight = ReconstructWorldPosition(uv + vec2(texel.x, 0.0f), depthRight);
+	vec3 positionUp = ReconstructWorldPosition(uv + vec2(0.0f, texel.y), depthUp);
+	vec3 normal = cross(positionRight - position, positionUp - position);
+	float normalLengthSquared = dot(normal, normal);
+	return normalLengthSquared > 0.00000001f ? normalize(normal) : vec3(0.0f);
+}
+
+bool ReconstructSurface(vec2 uv, out vec3 position, out vec3 normal, out float pixelWorldSize)
+{
+	vec2 texel = 1.0f / vec2(textureSize(u_SceneDepth, 0));
+	vec2 rightOffset = uv.x + texel.x < 1.0f ? vec2(texel.x, 0.0f) : vec2(-texel.x, 0.0f);
+	vec2 upOffset = uv.y + texel.y < 1.0f ? vec2(0.0f, texel.y) : vec2(0.0f, -texel.y);
+	float depth = texture(u_SceneDepth, uv).r;
+	float depthRight = texture(u_SceneDepth, uv + rightOffset).r;
+	float depthUp = texture(u_SceneDepth, uv + upOffset).r;
+	if (depth >= 0.999999f || depthRight >= 0.999999f || depthUp >= 0.999999f)
+		return false;
+
+	position = ReconstructWorldPosition(uv, depth);
+	vec3 positionRight = ReconstructWorldPosition(uv + rightOffset, depthRight);
+	vec3 positionUp = ReconstructWorldPosition(uv + upOffset, depthUp);
+	vec3 crossProduct = cross(positionRight - position, positionUp - position);
+	float normalLengthSquared = dot(crossProduct, crossProduct);
+	if (normalLengthSquared < 0.00000001f)
+		return false;
+
+	pixelWorldSize = max(max(length(positionRight - position), length(positionUp - position)), 0.0001f);
+	normal = crossProduct * inversesqrt(normalLengthSquared);
+	if (dot(normal, u_CameraPositionAndIntensity.xyz - position) < 0.0f)
+		normal = -normal;
+	return true;
+}
+
+void main()
+{
+	vec4 sceneColor = texture(u_SceneColor, v_TexCoord);
+	if (u_SSGIPass == 2)
+	{
+		vec4 gi = texture(u_GIInput, v_TexCoord);
+		if (u_SSGISettings.x > 0.5f)
+		{
+			FragColor = vec4(gi.rgb, sceneColor.a);
+			return;
+		}
+
+		vec3 composed = pow(max(sceneColor.rgb, vec3(0.0f)), vec3(2.2f));
+		composed += gi.rgb * u_CameraPositionAndIntensity.w;
+		FragColor = vec4(pow(clamp(composed, 0.0f, 1.0f), vec3(1.0f / 2.2f)), sceneColor.a);
+		return;
+	}
+
+	if (u_SSGIPass == 1)
+	{
+		vec3 centerPosition, centerNormal;
+		float centerPixelWorldSize;
+		if (!ReconstructSurface(v_TexCoord, centerPosition, centerNormal, centerPixelWorldSize))
+			{
+				FragColor = texture(u_GIInput, v_TexCoord);
+				return;
+			}
+
+		ivec2 textureDimensions = textureSize(u_GIInput, 0);
+		vec2 texel = 1.0f / vec2(textureDimensions);
+		vec3 filteredGI = vec3(0.0f);
+		float totalWeight = 0.0f;
+		const float kernel[5] = float[5](1.0f, 4.0f, 6.0f, 4.0f, 1.0f);
+		for (int y = -2; y <= 2; ++y)
+		{
+			for (int x = -2; x <= 2; ++x)
+			{
+				vec2 sampleUV = v_TexCoord + vec2(x, y) * texel * float(u_FilterStep);
+				if (any(lessThan(sampleUV, vec2(0.0f))) || any(greaterThan(sampleUV, vec2(1.0f))))
+					continue;
+
+				vec3 samplePosition, sampleNormal;
+				float samplePixelWorldSize;
+				if (!ReconstructSurface(sampleUV, samplePosition, sampleNormal, samplePixelWorldSize))
+					continue;
+
+				float spatialWeight = kernel[x + 2] * kernel[y + 2];
+				float depthScale = max(centerPixelWorldSize * float(u_FilterStep) * 2.0f, 0.0001f);
+				float depthWeight = exp(-abs(dot(samplePosition - centerPosition, centerNormal)) / depthScale);
+				float normalWeight = pow(max(dot(centerNormal, sampleNormal), 0.0f), 16.0f);
+				float weight = spatialWeight * depthWeight * normalWeight;
+				filteredGI += texture(u_GIInput, sampleUV).rgb * weight;
+				totalWeight += weight;
+			}
+		}
+
+		vec3 centerGI = texture(u_GIInput, v_TexCoord).rgb;
+		FragColor = vec4(totalWeight > 0.0f ? filteredGI / totalWeight : centerGI, 1.0f);
+		return;
+	}
+
+	float depth = texture(u_SceneDepth, v_TexCoord).r;
+	if (depth >= 0.999999f)
+	{
+		FragColor = u_SSGISettings.x > 0.5f ? sceneColor : vec4(0.0f);
+		return;
+	}
+
+	vec3 worldPosition, normal;
+	float pixelWorldSize;
+	if (!ReconstructSurface(v_TexCoord, worldPosition, normal, pixelWorldSize))
+	{
+		FragColor = u_SSGISettings.x > 0.5f ? sceneColor : vec4(0.0f);
+		return;
+	}
+
+	float rotation = Hash(gl_FragCoord.xy) * 6.2831853f;
+	vec3 indirectRadiance = vec3(0.0f);
+	float hitCount = 0.0f;
+	int rayCount = clamp(int(u_SSGISettings.y + 0.5f), 1, 32);
+	int stepCount = clamp(int(u_SSGISettings.z + 0.5f), 1, 64);
+	float minRayLength = max(u_SSGISettings.w, 0.001f);
+	float maxRayLength = max(u_SSGIParameters.x, minRayLength);
+	float rayLength = clamp(max(minRayLength, pixelWorldSize * u_SSGIParameters.y), minRayLength, maxRayLength);
+	float thickness = max(u_SSGIParameters.z, pixelWorldSize * u_SSGIParameters.w);
+
+	for (int ray = 0; ray < rayCount; ++ray)
+	{
+		float angle = rotation + 6.2831853f * (float(ray) + 0.5f) / float(rayCount);
+		float height = 0.35f + 0.6f * Hash(gl_FragCoord.xy + vec2(ray, 17.0f));
+		vec3 direction = BuildHemisphereDirection(normal, angle, height);
+		for (int step = 1; step <= stepCount; ++step)
+		{
+			float distanceAlongRay = rayLength * float(step) / float(stepCount);
+			vec3 rayPosition = worldPosition + normal * u_SSGISurfaceParameters.x + direction * distanceAlongRay;
+			vec4 clipPosition = u_ViewProjection * vec4(rayPosition, 1.0f);
+			if (clipPosition.w <= 0.0f)
+				continue;
+
+			vec3 projected = clipPosition.xyz / clipPosition.w;
+			if (projected.z < -1.0f || projected.z > 1.0f)
+				continue;
+			vec2 sampleUV = projected.xy * 0.5f + 0.5f;
+			if (any(lessThan(sampleUV, vec2(0.0f))) || any(greaterThan(sampleUV, vec2(1.0f))))
+				continue;
+
+			float sampleDepth = texture(u_SceneDepth, sampleUV).r;
+			if (sampleDepth >= 0.999999f)
+				continue;
+
+			vec3 surfacePosition = ReconstructWorldPosition(sampleUV, sampleDepth);
+			vec3 sampleViewDirection = normalize(u_CameraPositionAndIntensity.xyz - rayPosition);
+			float depthSeparation = dot(surfacePosition - rayPosition, sampleViewDirection);
+			float hitThickness = thickness + distanceAlongRay * u_SSGISurfaceParameters.y;
+			if (depthSeparation > 0.0f && depthSeparation < hitThickness
+				&& dot(surfacePosition - worldPosition, direction) > 0.0f)
+			{
+				vec3 hitNormal = ReconstructNormal(sampleUV);
+				if (dot(hitNormal, u_CameraPositionAndIntensity.xyz - surfacePosition) < 0.0f)
+					hitNormal = -hitNormal;
+
+				vec3 receiverToHit = surfacePosition - worldPosition;
+				float hitDistanceSquared = max(dot(receiverToHit, receiverToHit), 0.0001f);
+				vec3 receiverToHitDirection = receiverToHit * inversesqrt(hitDistanceSquared);
+				float receiverCosine = max(dot(normal, receiverToHitDirection), 0.0f);
+				float hitCosine = max(dot(hitNormal, -receiverToHitDirection), 0.0f);
+				vec3 radiance = pow(max(texture(u_SceneColor, sampleUV).rgb, vec3(0.0f)), vec3(2.2f));
+				float distanceAttenuation = 1.0f / max(sqrt(hitDistanceSquared), 1.0f);
+				float rangeFade = 1.0f - distanceAlongRay / rayLength;
+				indirectRadiance += radiance * receiverCosine * hitCosine * distanceAttenuation * rangeFade;
+				hitCount += 1.0f;
+				break;
+			}
+		}
+	}
+
+	if (u_SSGISettings.x > 0.5f)
+	{
+		float hitRatio = hitCount / float(rayCount);
+		vec3 hitColor = vec3(hitRatio, 0.0f, 1.0f - hitRatio);
+		FragColor = vec4(mix(sceneColor.rgb, hitColor, 0.6f), sceneColor.a);
+		return;
+	}
+
+	FragColor = vec4(hitCount > 0.0f ? indirectRadiance / hitCount : vec3(0.0f), 1.0f);
+}

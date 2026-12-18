@@ -26,6 +26,28 @@ namespace Odysseus
 			return m_FilePath;
 		}
 
+		const LocalBounds& I3DMesh::GetLocalBounds() const
+		{
+			return m_LocalBounds;
+		}
+
+		void I3DMesh::RecalculateLocalBounds(const MeshData& meshData)
+		{
+			if (meshData.vertices.empty())
+			{
+				m_LocalBounds = LocalBounds{};
+				return;
+			}
+
+			m_LocalBounds.Min = meshData.vertices.front().pos;
+			m_LocalBounds.Max = meshData.vertices.front().pos;
+			for (const VertexPosition& vertex : meshData.vertices)
+			{
+				m_LocalBounds.Min = glm::min(m_LocalBounds.Min, vertex.pos);
+				m_LocalBounds.Max = glm::max(m_LocalBounds.Max, vertex.pos);
+			}
+		}
+
 		DXMesh::DXMesh(const std::string& filePath)
 			: I3DMesh(filePath)
 		{
@@ -132,7 +154,10 @@ namespace Odysseus
 				}
 			}
 
-			return !m_MeshData.vertices.empty() && !m_MeshData.indices.empty();
+			const bool parsed = !m_MeshData.vertices.empty() && !m_MeshData.indices.empty();
+			if (parsed)
+				RecalculateLocalBounds(m_MeshData);
+			return parsed;
 		}
 
 		GLMesh::GLMesh(const std::string& filePath)

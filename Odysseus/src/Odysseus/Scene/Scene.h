@@ -15,11 +15,9 @@ namespace Odysseus
 		~Scene();
 
 		Object CreateObject(std::string name = "");
-		Object CreateSquare(std::string name = "");
-		Object CreateCube(std::string name = "");
+		Object CreateSprite(std::string name = "");
 		Object CreatePointLight(std::string name = "");
 		Object CreateDirectionalLight(std::string name = "");
-		Object CreateSphere(std::string name = "");
 		Object CreateMesh(std::string filePath, std::string name = "");
 		void DestroyObject(Object object);
 
@@ -32,7 +30,8 @@ namespace Odysseus
 	private:
 		template<typename T>
 		void OnComponentAdded(Object object, T& component);
-		void RenderShadowPass();
+		void RenderShadowPass(const glm::mat4& cameraProjection, const glm::mat4& cameraView, float cameraFarClip);
+		void RenderPointShadowPass(float cameraFarClip);
 	private:
 		uint32_t viewportWidth = 0, viewportHeight = 0;
 

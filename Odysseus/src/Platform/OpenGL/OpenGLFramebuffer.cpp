@@ -58,8 +58,10 @@ namespace Odysseus
 				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
 				const float borderColor[] = { 1.0f, 1.0f, 1.0f, 1.0f };
 				glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, borderColor);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE,
+					format == GL_DEPTH_COMPONENT32F ? GL_COMPARE_REF_TO_TEXTURE : GL_NONE);
+				if (format == GL_DEPTH_COMPONENT32F)
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 			}
 
 			glFramebufferTexture2D(GL_FRAMEBUFFER, attachmentType, Utils::TextureTarget(isMultisampled), id, 0);
@@ -74,6 +76,7 @@ namespace Odysseus
 			case Odysseus::FramebufferTextureFormat::None:
 				return false;
 			case Odysseus::FramebufferTextureFormat::RBGA8:
+			case Odysseus::FramebufferTextureFormat::RGBA16F:
 				return false;
 			case Odysseus::FramebufferTextureFormat::DEPTH24STENCIL8:
 			case Odysseus::FramebufferTextureFormat::DEPTH32F:
@@ -101,6 +104,8 @@ namespace Odysseus
 				return 0;
 			case Odysseus::FramebufferTextureFormat::RBGA8:
 				return GL_RGBA8;
+			case Odysseus::FramebufferTextureFormat::RGBA16F:
+				return GL_RGBA16F;
 			case Odysseus::FramebufferTextureFormat::RED_INTEGER:
 				return GL_RED_INTEGER;
 			case Odysseus::FramebufferTextureFormat::DEPTH24STENCIL8:
@@ -138,6 +143,13 @@ namespace Odysseus
 
 	void OpenGLFramebuffer::Invalidate()
 	{
+		GLint previousDrawFramebuffer = 0;
+		GLint previousReadFramebuffer = 0;
+		GLint previousViewport[4] = {};
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFramebuffer);
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previousReadFramebuffer);
+		glGetIntegerv(GL_VIEWPORT, previousViewport);
+
 		if (m_RendererID)
 		{
 			glDeleteFramebuffers(1, &m_RendererID);
@@ -168,6 +180,9 @@ namespace Odysseus
 					break;
 				case Odysseus::FramebufferTextureFormat::RBGA8:
 					Utils::AttachColorTexture(ColorAttachments[i], m_Specification.Samples, GL_RGBA8, GL_RGBA, m_Specification.Width, m_Specification.Height, i);
+					break;
+				case Odysseus::FramebufferTextureFormat::RGBA16F:
+					Utils::AttachColorTexture(ColorAttachments[i], m_Specification.Samples, GL_RGBA16F, GL_RGBA, m_Specification.Width, m_Specification.Height, i);
 					break;
 				case Odysseus::FramebufferTextureFormat::RED_INTEGER:
 					Utils::AttachColorTexture(ColorAttachments[i], m_Specification.Samples, GL_R32I, GL_RED_INTEGER, m_Specification.Width, m_Specification.Height, i);
@@ -209,7 +224,9 @@ namespace Odysseus
 		bool framebufferStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 		ODC_CORE_ASSERT(framebufferStatus, "Framebuffer is incomplete");
 
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFramebuffer);
+		glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
 	}
 
 	void OpenGLFramebuffer::Bind()
@@ -228,9 +245,35 @@ namespace Odysseus
 		glViewport(m_PreviousViewport[0], m_PreviousViewport[1], m_PreviousViewport[2], m_PreviousViewport[3]);
 	}
 
+	void OpenGLFramebuffer::BindColorAttachment(uint32_t slot, uint32_t index) const
+	{
+		ODC_CORE_ASSERT(index < ColorAttachments.size(), "Color attachment index is out of range");
+		if (index < ColorAttachments.size())
+			glBindTextureUnit(slot, ColorAttachments[index]);
+	}
+
 	void OpenGLFramebuffer::BindDepthAttachment(uint32_t slot) const
 	{
 		glBindTextureUnit(slot, m_DepthAttachment);
+	}
+
+	void OpenGLFramebuffer::CopyColorAttachmentTo(Framebuffer& destination, uint32_t sourceIndex, uint32_t destinationIndex) const
+	{
+		if (sourceIndex >= ColorAttachments.size() || destinationIndex >= destination.GetSpecification().Attachments.Attachments.size())
+		{
+			ODC_CORE_ERROR("Framebuffer color attachment index is out of range");
+			return;
+		}
+		if (m_Specification.Width != destination.GetSpecification().Width || m_Specification.Height != destination.GetSpecification().Height)
+		{
+			ODC_CORE_ERROR("Cannot copy color attachments between framebuffers with different dimensions");
+			return;
+		}
+
+		const uint32_t destinationTexture = destination.GetColorAttachmentRendererID(destinationIndex);
+		glCopyImageSubData(ColorAttachments[sourceIndex], GL_TEXTURE_2D, 0, 0, 0, 0,
+			destinationTexture, GL_TEXTURE_2D, 0, 0, 0, 0,
+			m_Specification.Width, m_Specification.Height, 1);
 	}
 
 	void OpenGLFramebuffer::ClearDepth()

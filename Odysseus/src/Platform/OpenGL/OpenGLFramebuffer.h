@@ -16,7 +16,9 @@ namespace Odysseus
 		virtual void Unbind() override;
 
 		virtual uint32_t GetColorAttachmentRendererID(uint32_t index = 0) const override { ODC_CORE_ASSERT(index < ColorAttachments.size(), "") return ColorAttachments[index]; }
+		virtual void BindColorAttachment(uint32_t slot, uint32_t index = 0) const override;
 		virtual void BindDepthAttachment(uint32_t slot) const override;
+		virtual void CopyColorAttachmentTo(Framebuffer& destination, uint32_t sourceIndex = 0, uint32_t destinationIndex = 0) const override;
 		virtual void ClearDepth() override;
 
 		virtual const FramebufferSpecification& GetSpecification() const override { return m_Specification; }

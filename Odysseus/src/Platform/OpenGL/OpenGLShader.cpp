@@ -141,6 +141,11 @@ namespace Odysseus
 
 	void OpenGLShader::Bind() const
 	{
+		if (m_rendererID == 0)
+		{
+			ODC_CORE_ERROR("Cannot bind shader without a valid program ({0})", m_FilePath);
+			return;
+		}
 		glUseProgram(m_rendererID);
 	}
 
@@ -186,6 +191,8 @@ namespace Odysseus
 
 	void OpenGLShader::UploadUniformMat4(const std::string& name, const glm::mat4& matrix)
 	{
+		if (m_rendererID == 0)
+			return;
 		GLint location = glGetUniformLocation(m_rendererID, name.c_str());
 		glUniformMatrix4fv(location, 1, GL_FALSE, glm::value_ptr(matrix));
 	}
@@ -198,36 +205,48 @@ namespace Odysseus
 
 	void OpenGLShader::UploadUniformInt(const std::string& name, const int value)
 	{
+		if (m_rendererID == 0)
+			return;
 		GLint location = glGetUniformLocation(m_rendererID, name.c_str());
 		glUniform1i(location, value);
 	}
 
 	void OpenGLShader::UploadUniformIntArray(const std::string& name, int* values, uint32_t count)
 	{
+		if (m_rendererID == 0)
+			return;
 		GLint location = glGetUniformLocation(m_rendererID, name.c_str());
 		glUniform1iv(location, count, values);
 	}
 
 	void OpenGLShader::UploadUniformFloat(const std::string& name, const float value)
 	{
+		if (m_rendererID == 0)
+			return;
 		GLint location = glGetUniformLocation(m_rendererID, name.c_str());
 		glUniform1f(location, value);
 	}
 
 	void OpenGLShader::UploadUniformFloat2(const std::string& name, const glm::vec2& value)
 	{
+		if (m_rendererID == 0)
+			return;
 		GLint location = glGetUniformLocation(m_rendererID, name.c_str());
 		glUniform2f(location, value.x, value.y);
 	}
 
 	void OpenGLShader::UploadUniformFloat3(const std::string& name, const glm::vec3& value)
 	{
+		if (m_rendererID == 0)
+			return;
 		GLint location = glGetUniformLocation(m_rendererID, name.c_str());
 		glUniform3f(location, value.x, value.y, value.z);
 	}
 
 	void OpenGLShader::UploadUniformFloat4(const std::string& name, const glm::vec4& value)
 	{
+		if (m_rendererID == 0)
+			return;
 		GLint location = glGetUniformLocation(m_rendererID, name.c_str());
 		glUniform4f(location, value.x, value.y, value.z, value.w);
 	}
@@ -405,33 +424,61 @@ namespace Odysseus
 	void OpenGLShader::CreateProgram()
 	{
 		GLuint program = glCreateProgram();
+		if (program == 0)
+		{
+			ODC_CORE_ERROR("Failed to create shader program ({0})", m_FilePath);
+			return;
+		}
 
 		std::vector<GLuint> shaderIDs;
 		for (auto&& [stage, spirv] : m_OpenGLSPIRV)
 		{
-			GLuint shaderID = shaderIDs.emplace_back(glCreateShader(stage));
-			glShaderBinary(1, &shaderID, GL_SHADER_BINARY_FORMAT_SPIR_V, spirv.data(), spirv.size() * sizeof(uint32_t));
+			GLuint shaderID = glCreateShader(stage);
+			if (shaderID == 0)
+			{
+				ODC_CORE_ERROR("Failed to create shader stage ({0})", m_FilePath);
+				for (auto id : shaderIDs)
+					glDeleteShader(id);
+				glDeleteProgram(program);
+				return;
+			}
+			shaderIDs.push_back(shaderID);
+			glShaderBinary(1, &shaderID, GL_SHADER_BINARY_FORMAT_SPIR_V, spirv.data(), static_cast<GLsizei>(spirv.size() * sizeof(uint32_t)));
 			glSpecializeShader(shaderID, "main", 0, nullptr, nullptr);
+
+			GLint isCompiled = GL_FALSE;
+			glGetShaderiv(shaderID, GL_COMPILE_STATUS, &isCompiled);
+			if (isCompiled == GL_FALSE)
+			{
+				GLint logLength = 0;
+				glGetShaderiv(shaderID, GL_INFO_LOG_LENGTH, &logLength);
+				std::vector<GLchar> infoLog(static_cast<size_t>(std::max(logLength, 1)));
+				glGetShaderInfoLog(shaderID, logLength, nullptr, infoLog.data());
+				ODC_CORE_ERROR("Shader specialization failed ({0}, {1}):\n{2}", m_FilePath, Utils::GLShaderStageToString(stage), infoLog.data());
+				for (auto id : shaderIDs)
+					glDeleteShader(id);
+				glDeleteProgram(program);
+				return;
+			}
+
 			glAttachShader(program, shaderID);
 		}
 
 		glLinkProgram(program);
 
-		GLint isLinked;
+		GLint isLinked = GL_FALSE;
 		glGetProgramiv(program, GL_LINK_STATUS, &isLinked);
 		if (isLinked == GL_FALSE)
 		{
-			GLint maxLength;
-			glGetProgramiv(program, GL_INFO_LOG_LENGTH, &maxLength);
-
-			std::vector<GLchar> infoLog(maxLength);
-			glGetProgramInfoLog(program, maxLength, &maxLength, infoLog.data());
+			GLint logLength = 0;
+			glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLength);
+			std::vector<GLchar> infoLog(static_cast<size_t>(std::max(logLength, 1)));
+			glGetProgramInfoLog(program, logLength, nullptr, infoLog.data());
 			ODC_CORE_ERROR("Shader linking failed ({0}):\n{1}", m_FilePath, infoLog.data());
-
-			glDeleteProgram(program);
-
 			for (auto id : shaderIDs)
 				glDeleteShader(id);
+			glDeleteProgram(program);
+			return;
 		}
 
 		for (auto id : shaderIDs)

@@ -20,18 +20,11 @@ layout(std140, binding = 2) uniform ModelBuffer
 	mat4 u_Model;
 };
 
-layout(std140, binding = 3) uniform ShadowDataBuffer
-{
-	mat4 u_LightViewProjection;
-	ivec4 u_ShadowSettings;
-};
-
 layout(std140, binding = 0) uniform CameraBuffer
 {
 	mat4 u_ViewProjection;
-	//mat4 u_Model;
-	//mat3 u_NormalMatrix;
-	vec3 u_CameraPosition;
+	mat4 u_View;
+	vec4 u_CameraPosition;
 };
 
 struct VertexOutput
@@ -52,7 +45,7 @@ struct Material
 };
 
 layout (location = 0) out vec3 Pos;
-layout (location = 7) out vec4 v_ShadowPosition;
+layout (location = 8) out float v_CameraDepth;
 layout (location = 4) out flat float v_TexIndex;
 layout (location = 5) out flat int v_EntityID;
 layout (location = 6) out vec3 v_CameraPosition;
@@ -74,11 +67,11 @@ void main()
 	MaterialOutput.AO = a_AO;
 	MaterialOutput.Metallic = a_Metallic;
 
-	v_CameraPosition = u_CameraPosition;
+	v_CameraPosition = u_CameraPosition.xyz;
 
 	vec4 worldPosition = u_Model * vec4(a_Position, 1.0f);
 	Pos = worldPosition.xyz;
-	v_ShadowPosition = u_LightViewProjection * worldPosition;
+	v_CameraDepth = -(u_View * worldPosition).z;
 	gl_Position = u_ViewProjection * worldPosition;
 }
 
@@ -107,7 +100,7 @@ struct Material
 };
 
 layout (location = 0) in vec3 Pos;
-layout (location = 7) in vec4 v_ShadowPosition;
+layout (location = 8) in float v_CameraDepth;
 layout (location = 4) in flat float v_TexIndex;
 layout (location = 5) in flat int v_EntityID;
 layout (location = 6) in vec3 v_CameraPosition;
@@ -128,20 +121,26 @@ layout(std140, binding = 1) uniform LightBuffer
 
 layout(std140, binding = 3) uniform ShadowDataBuffer
 {
-	mat4 u_LightViewProjection;
+	mat4 u_LightViewProjection[4];
 	ivec4 u_ShadowSettings;
+	vec4 u_ShadowParameters;
+	vec4 u_PointPositionAndRange;
+	vec4 u_CascadeSplits;
+	vec4 u_CascadeParameters[4];
 };
 
 layout (binding = 0) uniform sampler2D u_Texture;
 layout (binding = 1) uniform sampler2D u_NormalMap;
 layout (binding = 2) uniform sampler2D u_ORM;
-layout (binding = 3) uniform sampler2DShadow u_ShadowMap;
+layout (binding = 3) uniform sampler2DArrayShadow u_ShadowMap;
+layout (binding = 4) uniform samplerCubeArrayShadow u_PointShadowMap;
 
 float DistributionGGX(vec3 N, vec3 H, float roughness);
 vec3 SpecularFresnel(float VdotH, vec3 F0);
 float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness);
 float GeometrySchlickGGX(float NdotV, float roughness);
-float CalculateShadowVisibility(vec3 normal, vec3 lightDirection);
+float CalculateShadowVisibility(vec3 normal, vec3 lightDirection, int cascadeIndex);
+float CalculatePointShadowVisibility(vec3 worldPosition, vec3 normal, vec3 lightPosition, int lightIndex);
 
 void main()
 {
@@ -166,7 +165,7 @@ void main()
 
 	vec3 V = normalize(v_CameraPosition - Pos);
 	vec3 F0 = mix(vec3(0.04f), albedo.rgb, metallic);
-	vec3 Lo = 0.03f * albedo.rgb * ao;
+	vec3 Lo = vec3(0.0f);
 
 	for (int i = 0; i < u_LightCounts.x; ++i)
 	{
@@ -185,7 +184,9 @@ void main()
 		vec3 specular = (NDF * G * F) / max(4.0f * NdotV * NdotL, 0.0001f);
 		vec3 kD = (vec3(1.0f) - F) * (1.0f - metallic);
 		vec3 radiance = u_PointColors[i].rgb * u_PointPositions[i].w / distanceSquared;
-		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao;
+		float visibility = u_ShadowSettings.w != 0
+			? CalculatePointShadowVisibility(Pos, geometricNormal, u_PointPositions[i].xyz, i) : 1.0f;
+		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao * visibility;
 	}
 
 	for (int i = 0; i < u_LightCounts.y; ++i)
@@ -203,8 +204,11 @@ void main()
 		vec3 specular = (NDF * G * F) / max(4.0f * NdotV * NdotL, 0.0001f);
 		vec3 kD = (vec3(1.0f) - F) * (1.0f - metallic);
 		vec3 radiance = u_DirectionalColors[i].rgb * u_DirectionalDirections[i].w;
+		int cascadeIndex = 0;
+		while (cascadeIndex < 3 && v_CameraDepth > u_CascadeSplits[cascadeIndex])
+			++cascadeIndex;
 		float visibility = (u_ShadowSettings.x != 0 && i == u_ShadowSettings.y)
-			? CalculateShadowVisibility(geometricNormal, L) : 1.0f;
+			? CalculateShadowVisibility(geometricNormal, L, cascadeIndex) : 1.0f;
 		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao * visibility;
 	}
 
@@ -213,24 +217,43 @@ void main()
 	ID = v_EntityID;
 }
 
-float CalculateShadowVisibility(vec3 normal, vec3 lightDirection)
+float CalculateShadowVisibility(vec3 normal, vec3 lightDirection, int cascadeIndex)
 {
-    vec3 projected = v_ShadowPosition.xyz / v_ShadowPosition.w;
+    vec4 shadowPosition = u_LightViewProjection[cascadeIndex] * vec4(Pos, 1.0f);
+    vec3 projected = shadowPosition.xyz / shadowPosition.w;
     vec3 shadowCoord = projected * 0.5f + 0.5f;
     if (shadowCoord.z <= 0.0f || shadowCoord.z >= 1.0f
         || shadowCoord.x < 0.0f || shadowCoord.x > 1.0f
         || shadowCoord.y < 0.0f || shadowCoord.y > 1.0f)
         return 1.0f;
 
-    float bias = max(0.0015f * (1.0f - dot(normal, lightDirection)), 0.0005f);
-    vec2 texelSize = 1.0f / vec2(textureSize(u_ShadowMap, 0));
+    vec4 cascadeParameters = u_CascadeParameters[cascadeIndex];
+    float worldSpaceBias = max(cascadeParameters.y * 3.0f * (1.0f - dot(normal, lightDirection)), cascadeParameters.y);
+    float bias = worldSpaceBias * cascadeParameters.x;
+    vec2 texelSize = 1.0f / vec2(textureSize(u_ShadowMap, 0).xy);
     float visibility = 0.0f;
     for (int x = -1; x <= 1; ++x)
     {
         for (int y = -1; y <= 1; ++y)
-            visibility += texture(u_ShadowMap, vec3(shadowCoord.xy + vec2(x, y) * texelSize, shadowCoord.z - bias));
+            visibility += texture(u_ShadowMap, vec4(shadowCoord.xy + vec2(x, y) * texelSize, float(cascadeIndex), shadowCoord.z - bias));
     }
     return visibility / 9.0f;
+}
+
+float CalculatePointShadowVisibility(vec3 worldPosition, vec3 normal, vec3 lightPosition, int lightIndex)
+{
+    vec3 fromLight = worldPosition - lightPosition;
+    float distanceToSurface = length(fromLight);
+    float farPlane = max(u_PointPositionAndRange.w, 0.001f);
+    if (distanceToSurface >= farPlane)
+        return 1.0f;
+
+    vec3 lightToSurface = fromLight / max(distanceToSurface, 0.0001f);
+    float normalFacing = max(dot(normal, -lightToSurface), 0.0f);
+    float texelWorldSize = (2.0f * distanceToSurface) / float(textureSize(u_PointShadowMap, 0).x);
+    float worldBias = max(0.02f, texelWorldSize * (0.5f + 1.5f * (1.0f - normalFacing)));
+    float compareDepth = distanceToSurface / farPlane - worldBias / farPlane;
+    return texture(u_PointShadowMap, vec4(lightToSurface, float(lightIndex)), compareDepth);
 }
 
 float DistributionGGX(vec3 N, vec3 H, float roughness)
