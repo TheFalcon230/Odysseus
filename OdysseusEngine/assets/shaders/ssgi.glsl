@@ -21,14 +21,13 @@ layout(location = 0) out vec4 FragColor;
 layout(binding = 0) uniform sampler2D u_SceneColor;
 layout(binding = 1) uniform sampler2D u_SceneDepth;
 layout(binding = 2) uniform sampler2D u_GIInput;
-uniform int u_SSGIPass;
-uniform int u_FilterStep;
 
 // Settings mapping:
 // u_SSGISettings.x = debug view, y = ray count, z = step count, w = minimum ray length.
 // u_SSGIParameters.x = maximum ray length, y = ray length scale, z = base thickness,
 // w = pixel-based thickness scale.
-// u_SSGISurfaceParameters.x = ray-origin normal bias, y = thickness growth with distance.
+// u_SSGISurfaceParameters.x = ray-origin normal bias, y = thickness growth with distance,
+// z = pass index, w = filter step size.
 layout(std140, binding = 6) uniform SSGIData
 {
 	mat4 u_ViewProjection;
@@ -109,7 +108,9 @@ bool ReconstructSurface(vec2 uv, out vec3 position, out vec3 normal, out float p
 void main()
 {
 	vec4 sceneColor = texture(u_SceneColor, v_TexCoord);
-	if (u_SSGIPass == 2)
+	int ssgiPass = int(u_SSGISurfaceParameters.z + 0.5f);
+	int filterStep = max(int(u_SSGISurfaceParameters.w + 0.5f), 1);
+	if (ssgiPass == 2)
 	{
 		vec4 gi = texture(u_GIInput, v_TexCoord);
 		if (u_SSGISettings.x > 0.5f)
@@ -124,7 +125,7 @@ void main()
 		return;
 	}
 
-	if (u_SSGIPass == 1)
+	if (ssgiPass == 1)
 	{
 		vec3 centerPosition, centerNormal;
 		float centerPixelWorldSize;
@@ -143,7 +144,7 @@ void main()
 		{
 			for (int x = -2; x <= 2; ++x)
 			{
-				vec2 sampleUV = v_TexCoord + vec2(x, y) * texel * float(u_FilterStep);
+				vec2 sampleUV = v_TexCoord + vec2(x, y) * texel * float(filterStep);
 				if (any(lessThan(sampleUV, vec2(0.0f))) || any(greaterThan(sampleUV, vec2(1.0f))))
 					continue;
 
@@ -153,7 +154,7 @@ void main()
 					continue;
 
 				float spatialWeight = kernel[x + 2] * kernel[y + 2];
-				float depthScale = max(centerPixelWorldSize * float(u_FilterStep) * 2.0f, 0.0001f);
+				float depthScale = max(centerPixelWorldSize * float(filterStep) * 2.0f, 0.0001f);
 				float depthWeight = exp(-abs(dot(samplePosition - centerPosition, centerNormal)) / depthScale);
 				float normalWeight = pow(max(dot(centerNormal, sampleNormal), 0.0f), 16.0f);
 				float weight = spatialWeight * depthWeight * normalWeight;

@@ -685,18 +685,21 @@ namespace Odysseus
 		s_Data.SSGIShader->SetInt("u_GIInput", 2);
 
 		// Generate an HDR GI-only signal so the denoiser never blurs scene color.
+		ssgiData.SurfaceParameters.z = 0.0f;
+		ssgiData.SurfaceParameters.w = 1.0f;
+		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
 		s_Data.SSGIRawFramebuffer->Bind();
-		s_Data.SSGIShader->SetInt("u_SSGIPass", 0);
 		RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
 		s_Data.SSGIRawFramebuffer->Unbind();
 
 		if (!debugView)
 		{
-			const auto filterGI = [&sceneFramebuffer](Framebuffer& source, Framebuffer& destination, int stepSize)
+			const auto filterGI = [&sceneFramebuffer, &ssgiData](Framebuffer& source, Framebuffer& destination, int stepSize)
 			{
+				ssgiData.SurfaceParameters.z = 1.0f;
+				ssgiData.SurfaceParameters.w = static_cast<float>(stepSize);
+				s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
 				destination.Bind();
-				s_Data.SSGIShader->SetInt("u_SSGIPass", 1);
-				s_Data.SSGIShader->SetInt("u_FilterStep", stepSize);
 				source.BindColorAttachment(2);
 				sceneFramebuffer.BindDepthAttachment(1);
 				RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
@@ -708,10 +711,12 @@ namespace Odysseus
 			filterGI(*s_Data.SSGIFilterFramebufferB, *s_Data.SSGIFilterFramebufferA, 4);
 		}
 
+		ssgiData.SurfaceParameters.z = 2.0f;
+		ssgiData.SurfaceParameters.w = 1.0f;
+		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
 		s_Data.SSGIOutputFramebuffer->Bind();
 		s_Data.SSGISourceFramebuffer->BindColorAttachment(0);
 		(debugView ? s_Data.SSGIRawFramebuffer : s_Data.SSGIFilterFramebufferA)->BindColorAttachment(2);
-		s_Data.SSGIShader->SetInt("u_SSGIPass", 2);
 		RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
 		s_Data.SSGIOutputFramebuffer->Unbind();
 		s_Data.SSGIOutputFramebuffer->CopyColorAttachmentTo(sceneFramebuffer);
