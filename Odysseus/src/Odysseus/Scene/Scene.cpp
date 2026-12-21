@@ -394,6 +394,8 @@ namespace Odysseus
 		//Render sprites
 		if (mainCamera)
 		{
+			UpdatePhaos(glm::vec3(cameraTransform[3]));
+
 			// 1. Shadow/depth pass
 			Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Shadow);
 			RenderShadowPass(mainCamera->GetProjection(), glm::inverse(cameraTransform), mainCameraFarClip);
@@ -408,7 +410,7 @@ namespace Odysseus
 			for (auto entity : PointLightView)
 			{
 				auto [transform, light] = PointLightView.get<TransformComponent, PointLightComponent>(entity);
-				Renderer2D::DrawPointLight(transform.Position, glm::vec3(light.Color), light.Intensity);
+				Renderer2D::DrawPointLight(transform.Position, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 			}
 
 			auto DirectionalLightView = registry.view<TransformComponent, DirectionalLightComponent>();
@@ -416,7 +418,7 @@ namespace Odysseus
 			{
 				auto [transform, light] = DirectionalLightView.get<TransformComponent, DirectionalLightComponent>(entity);
 				const glm::vec3 direction = glm::quat(transform.Rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
-				Renderer2D::DrawDirectionalLight(direction, glm::vec3(light.Color), light.Intensity);
+				Renderer2D::DrawDirectionalLight(direction, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 			}
 
 			auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
@@ -441,6 +443,8 @@ namespace Odysseus
 
 	void Scene::UpdateEditor(Timestep time, EditorCamera& camera)
 	{
+		UpdatePhaos(camera.GetPosition());
+
 		// 1. Shadow/depth pass
 		Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Shadow);
 		RenderShadowPass(camera.GetProjection(), camera.GetViewMatrix(), camera.GetFarClip());
@@ -455,7 +459,7 @@ namespace Odysseus
 		for (auto entity : PointLightView)
 		{
 			auto [transform, light] = PointLightView.get<TransformComponent, PointLightComponent>(entity);
-			Renderer2D::DrawPointLight(transform.Position, glm::vec3(light.Color), light.Intensity);
+			Renderer2D::DrawPointLight(transform.Position, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 		}
 
 		auto DirectionalLightView = registry.view<TransformComponent, DirectionalLightComponent>();
@@ -463,7 +467,7 @@ namespace Odysseus
 		{
 			auto [transform, light] = DirectionalLightView.get<TransformComponent, DirectionalLightComponent>(entity);
 			const glm::vec3 direction = glm::quat(transform.Rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
-			Renderer2D::DrawDirectionalLight(direction, glm::vec3(light.Color), light.Intensity);
+			Renderer2D::DrawDirectionalLight(direction, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 		}
 
 		auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();

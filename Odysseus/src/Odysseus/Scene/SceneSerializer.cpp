@@ -240,6 +240,8 @@ namespace Odysseus
 			auto& pointLightComponent = object.GetComponent<PointLightComponent>();
 			out << YAML::Key << "Color" << YAML::Value << pointLightComponent.Color;
 			out << YAML::Key << "Intensity" << YAML::Value << pointLightComponent.Intensity;
+			out << YAML::Key << "UseTemperature" << YAML::Value << pointLightComponent.bUseTemperature;
+			out << YAML::Key << "Temperature" << YAML::Value << pointLightComponent.Temperature;
 
 			out << YAML::EndMap; // PointLightComponent
 		}
@@ -252,6 +254,8 @@ namespace Odysseus
 			auto& directionalLightComponent = object.GetComponent<DirectionalLightComponent>();
 			out << YAML::Key << "Color" << YAML::Value << directionalLightComponent.Color;
 			out << YAML::Key << "Intensity" << YAML::Value << directionalLightComponent.Intensity;
+			out << YAML::Key << "UseTemperature" << YAML::Value << directionalLightComponent.bUseTemperature;
+			out << YAML::Key << "Temperature" << YAML::Value << directionalLightComponent.Temperature;
 
 			out << YAML::EndMap; // DirectionalLightComponent
 		}
@@ -412,6 +416,14 @@ namespace Odysseus
 					auto& plc = deserializedEntity.AddComponent<PointLightComponent>();
 					plc.Color = pointLightComponent["Color"].as<glm::vec4>();
 					plc.Intensity = pointLightComponent["Intensity"].as<float>();
+					if (pointLightComponent["UseTemperature"])
+					{
+						plc.bUseTemperature = pointLightComponent["UseTemperature"].as<bool>();
+					}
+					if (pointLightComponent["Temperature"])
+					{
+						plc.Temperature = pointLightComponent["Temperature"].as<int>();
+					}
 				}
 
 				auto directionalLightComponent = entity["DirectionalLightComponent"];
@@ -420,6 +432,14 @@ namespace Odysseus
 					auto& dlc = deserializedEntity.AddComponent<DirectionalLightComponent>();
 					dlc.Color = directionalLightComponent["Color"].as<glm::vec4>();
 					dlc.Intensity = directionalLightComponent["Intensity"].as<float>();
+					if (directionalLightComponent["UseTemperature"])
+					{
+						dlc.bUseTemperature = directionalLightComponent["UseTemperature"].as<bool>();
+					}
+					if (directionalLightComponent["Temperature"])
+					{
+						dlc.Temperature = directionalLightComponent["Temperature"].as<int>();
+					}
 				}
 			}
 		}

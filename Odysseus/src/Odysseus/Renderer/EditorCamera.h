@@ -14,7 +14,7 @@ namespace Odysseus
 		EditorCamera() = default;
 		EditorCamera(float fov, float aspectRation, float nearClip, float farClip);
 
-		void Update(Timestep ts);
+		void Update(Timestep ts, bool allowMouseInput);
 		void OnEvent(Event& e);
 
 		inline float GetDistance() const {return fDistance;}

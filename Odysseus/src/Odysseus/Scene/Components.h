@@ -94,26 +94,34 @@ namespace Odysseus
 		CameraComponent(const CameraComponent&) = default;
 	};
 
-	struct PointLightComponent
+	struct LightComponent
 	{
 		float Intensity = 1.0f;
 		glm::vec4 Color = glm::vec4(1.0f);
+		bool bCastShadows = true;
 
+		bool bUseTemperature = false; //When disabled, use white as an illuminant.
+		int Temperature = 6500; // Color temperature in Kelvin of the blackbody illuminant. White is 6500K.
+
+		LightComponent() = default;
+		LightComponent(const float& intensity, const glm::vec4& color = glm::vec4(1.0f))
+			: Intensity(intensity), Color(color) {}
+	};
+
+	struct PointLightComponent : public LightComponent
+	{
 		PointLightComponent() = default;
 		PointLightComponent(const float& intensity, const glm::vec4& color = glm::vec4(1.0f))
-			: Intensity(intensity), Color(color) {}
+			: LightComponent(intensity, color) {}
 	};
 
-	struct DirectionalLightComponent
+	struct DirectionalLightComponent : public LightComponent
 	{
-		float Intensity = 1.0f;
-		glm::vec4 Color = glm::vec4(1.0f);
-
 		DirectionalLightComponent() = default;
 		DirectionalLightComponent(const float& intensity, const glm::vec4& color = glm::vec4(1.0f))
-			: Intensity(intensity), Color(color) {}
+			: LightComponent(intensity, color) {}
 	};
-
+		
 	struct NativeScriptComponent
 	{
 		ScriptableObject* Instance = nullptr;

@@ -18,18 +18,21 @@ namespace Odysseus
 		UpdateView();
 	}
 
-	void EditorCamera::Update(Timestep ts)
+	void EditorCamera::Update(Timestep ts, bool allowMouseInput)
 	{
 		const glm::vec2 mouse{ Input::GetMouseX(), Input::GetMouseY()};
 		glm::vec2 delta = (mouse - vecInitialMousePos) * 0.003f;
 		vecInitialMousePos = mouse;
 
-		if (Input::IsMouseButtonPressed(MouseCode::ButtonMiddle))
-			MousePan(delta);
-		if (Input::IsMouseButtonPressed(MouseCode::ButtonRight))
-			MouseRotate(delta);
-		if (Input::IsMouseButtonPressed(MouseCode::ButtonLeft))
-			MouseZoom(delta.y);
+		if (allowMouseInput)
+		{
+			if (Input::IsMouseButtonPressed(MouseCode::ButtonMiddle))
+				MousePan(delta);
+			if (Input::IsMouseButtonPressed(MouseCode::ButtonRight))
+				MouseRotate(delta);
+			if (Input::IsMouseButtonPressed(MouseCode::ButtonLeft))
+				MouseZoom(delta.y);
+		}
 
 		UpdateView();
 	}

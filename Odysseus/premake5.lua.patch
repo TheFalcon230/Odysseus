@@ -1,0 +1,13 @@
+--- a/Odysseus/premake5.lua
++++ b/Odysseus/premake5.lua
+@@ -84,6 +84,9 @@ project "Odysseus"
+ 		defines
+
++		defines
++			{
++				"ODC_USE_UTF8",
++				"_FMT_USE_UTF8"
++			}
+ 			{
+ 				"FMT_USE_UTF8"
+ 			}
