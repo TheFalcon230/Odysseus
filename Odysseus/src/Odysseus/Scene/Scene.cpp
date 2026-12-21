@@ -394,7 +394,6 @@ namespace Odysseus
 		//Render sprites
 		if (mainCamera)
 		{
-			UpdatePhaos(glm::vec3(cameraTransform[3]));
 
 			// 1. Shadow/depth pass
 			Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Shadow);
@@ -443,7 +442,6 @@ namespace Odysseus
 
 	void Scene::UpdateEditor(Timestep time, EditorCamera& camera)
 	{
-		UpdatePhaos(camera.GetPosition());
 
 		// 1. Shadow/depth pass
 		Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Shadow);
