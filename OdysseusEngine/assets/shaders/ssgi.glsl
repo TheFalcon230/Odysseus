@@ -21,6 +21,7 @@ layout(location = 0) out vec4 FragColor;
 layout(binding = 0) uniform sampler2D u_SceneColor;
 layout(binding = 1) uniform sampler2D u_SceneDepth;
 layout(binding = 2) uniform sampler2D u_GIInput;
+layout(binding = 7) uniform sampler2D u_SecondBounceInput;
 
 // Settings mapping:
 // u_SSGISettings.x = debug view, y = ray count, z = step count, w = minimum ray length.
@@ -36,6 +37,7 @@ layout(std140, binding = 6) uniform SSGIData
 	vec4 u_SSGISettings;
 	vec4 u_SSGIParameters;
 	vec4 u_SSGISurfaceParameters;
+	vec4 u_BounceParameters;
 };
 
 // Convert a depth-buffer UV and depth value back into a world-space position.
@@ -119,8 +121,9 @@ void main()
 			return;
 		}
 
+		vec3 secondBounce = texture(u_SecondBounceInput, v_TexCoord).rgb;
 		vec3 composed = pow(max(sceneColor.rgb, vec3(0.0f)), vec3(2.2f));
-		composed += gi.rgb * u_CameraPositionAndIntensity.w;
+		composed += (gi.rgb + secondBounce * u_BounceParameters.x) * u_CameraPositionAndIntensity.w;
 		FragColor = vec4(pow(clamp(composed, 0.0f, 1.0f), vec3(1.0f / 2.2f)), sceneColor.a);
 		return;
 	}
@@ -233,7 +236,9 @@ void main()
 				vec3 receiverToHitDirection = receiverToHit * inversesqrt(hitDistanceSquared);
 				float receiverCosine = max(dot(normal, receiverToHitDirection), 0.0f);
 				float hitCosine = max(dot(hitNormal, -receiverToHitDirection), 0.0f);
-				vec3 radiance = pow(max(texture(u_SceneColor, sampleUV).rgb, vec3(0.0f)), vec3(2.2f));
+				vec3 radiance = ssgiPass == 3
+					? texture(u_GIInput, sampleUV).rgb
+					: pow(max(texture(u_SceneColor, sampleUV).rgb, vec3(0.0f)), vec3(2.2f));
 				float distanceAttenuation = 1.0f / max(sqrt(hitDistanceSquared), 1.0f);
 				float rangeFade = 1.0f - distanceAlongRay / rayLength;
 				indirectRadiance += radiance * receiverCosine * hitCosine * distanceAttenuation * rangeFade;

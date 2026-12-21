@@ -27,11 +27,11 @@ namespace Odysseus
 		float Roughness;
 		float Metallic;
 		float AO;
-		glm::vec3 Tangent;
-		glm::vec3 Bitangent;
 
 		// Editor only
 		int EntityID;
+		glm::vec3 Tangent;
+		glm::vec3 Bitangent;
 	};
 
 	struct MeshVertex
@@ -64,6 +64,7 @@ namespace Odysseus
 		Ref<Shader> PBRShader, ShadowShader, SSGIShader;
 		Ref<Framebuffer> ShadowFramebuffer, SSGISourceFramebuffer, SSGIOutputFramebuffer;
 		Ref<Framebuffer> SSGIRawFramebuffer, SSGIFilterFramebufferA, SSGIFilterFramebufferB;
+		Ref<Framebuffer> SSGIFirstBounceFramebuffer;
 		Ref<VertexArray> ShadowSpriteVertexArray, SSGIVertexArray;
 		Ref<VertexBuffer> ShadowSpriteVertexBuffer, SSGIVertexBuffer;
 		Ref<Texture2D> defaultAlbedoTexture, defaultNormalTexture, defaultORMTexture;
@@ -109,14 +110,17 @@ namespace Odysseus
 			glm::vec4 Settings = glm::vec4(0.0f);
 			glm::vec4 Parameters = glm::vec4(0.0f);
 			glm::vec4 SurfaceParameters = glm::vec4(0.0f);
+			glm::vec4 BounceParameters = glm::vec4(0.0f);
 		};
 
 		struct LightBufferData
 		{
 			std::array<glm::vec4, MaxLights> PointPositions{};
 			std::array<glm::vec4, MaxLights> PointColors{};
+			std::array<glm::ivec4, MaxLights> PointTemperatureAndMode{};
 			std::array<glm::vec4, MaxLights> DirectionalDirections{};
 			std::array<glm::vec4, MaxLights> DirectionalColors{};
+			std::array<glm::ivec4, MaxLights> DirectionalTemperatureAndMode{};
 			glm::ivec4 Counts = glm::ivec4(0);
 		};
 
@@ -383,6 +387,7 @@ namespace Odysseus
 		s_Data.SSGIRawFramebuffer = Framebuffer::Create(ssgiGIFFramebufferSpec);
 		s_Data.SSGIFilterFramebufferA = Framebuffer::Create(ssgiGIFFramebufferSpec);
 		s_Data.SSGIFilterFramebufferB = Framebuffer::Create(ssgiGIFFramebufferSpec);
+		s_Data.SSGIFirstBounceFramebuffer = Framebuffer::Create(ssgiGIFFramebufferSpec);
 
 		FramebufferSpecification shadowFramebufferSpec{};
 		shadowFramebufferSpec.Width = 2048;
@@ -401,15 +406,27 @@ namespace Odysseus
 		for (glm::vec4& normal : s_Data.SpriteVertexNormal)
 			normal = glm::vec4(0.0f, 0.0f, 1.0f, 0.0f);
 
-		float shadowSpritePositions[] = {
-			-0.5f, -0.5f, 0.0f,
-			 0.5f, -0.5f, 0.0f,
-			 0.5f,  0.5f, 0.0f,
-			-0.5f,  0.5f, 0.0f
-		};
+		std::array<QuadVertex, 4> shadowSpriteVertices{};
+		shadowSpriteVertices[0].Position = { -0.5f, -0.5f, 0.0f };
+		shadowSpriteVertices[1].Position = { 0.5f, -0.5f, 0.0f };
+		shadowSpriteVertices[2].Position = { 0.5f, 0.5f, 0.0f };
+		shadowSpriteVertices[3].Position = { -0.5f, 0.5f, 0.0f };
 		s_Data.ShadowSpriteVertexArray = VertexArray::Create();
-		s_Data.ShadowSpriteVertexBuffer = VertexBuffer::Create(shadowSpritePositions, sizeof(shadowSpritePositions));
-		s_Data.ShadowSpriteVertexBuffer->SetLayout({ { ShaderDataType::Float3, "a_Position" } });
+		s_Data.ShadowSpriteVertexBuffer = VertexBuffer::Create(reinterpret_cast<float*>(shadowSpriteVertices.data()), sizeof(shadowSpriteVertices));
+		s_Data.ShadowSpriteVertexBuffer->SetLayout({
+			{ ShaderDataType::Float3, "a_Position" },
+			{ ShaderDataType::Float4, "a_Color" },
+			{ ShaderDataType::Float2, "a_TexCoord" },
+			{ ShaderDataType::Float, "a_TexIndex" },
+			{ ShaderDataType::Float, "a_TilingFactor" },
+			{ ShaderDataType::Float3, "a_Normal" },
+			{ ShaderDataType::Float, "a_Roughness" },
+			{ ShaderDataType::Float, "a_Metallic" },
+			{ ShaderDataType::Float, "a_AO" },
+			{ ShaderDataType::Int, "a_EntityID" },
+			{ ShaderDataType::Float3, "a_Tangent" },
+			{ ShaderDataType::Float3, "a_Bitangent" }
+		});
 		s_Data.ShadowSpriteVertexArray->AddVertexBuffer(s_Data.ShadowSpriteVertexBuffer);
 		uint32_t shadowSpriteIndices[] = { 0, 1, 2, 2, 3, 0 };
 		s_Data.ShadowSpriteVertexArray->SetIndexBuffer(IndexBuffer::Create(shadowSpriteIndices, 6));
@@ -659,6 +676,7 @@ namespace Odysseus
 		resizeIfNeeded(s_Data.SSGIRawFramebuffer);
 		resizeIfNeeded(s_Data.SSGIFilterFramebufferA);
 		resizeIfNeeded(s_Data.SSGIFilterFramebufferB);
+		resizeIfNeeded(s_Data.SSGIFirstBounceFramebuffer);
 		sceneFramebuffer.CopyColorAttachmentTo(*s_Data.SSGISourceFramebuffer);
 		s_Data.SSGISourceFramebuffer->BindColorAttachment(0);
 		sceneFramebuffer.BindDepthAttachment(1);
@@ -674,6 +692,7 @@ namespace Odysseus
 			settings.MinRayLength);
 		ssgiData.Parameters = glm::vec4(settings.MaxRayLength, settings.RayLengthScale, settings.BaseThickness, settings.PixelThicknessScale);
 		ssgiData.SurfaceParameters = glm::vec4(settings.RayOriginBias, settings.ThicknessDistanceScale, 0.0f, 0.0f);
+		ssgiData.BounceParameters.x = glm::clamp(settings.SecondBounceEnergy, 0.0f, 1.0f);
 		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
 
 		RenderCommand::SetBlend(false);
@@ -683,6 +702,7 @@ namespace Odysseus
 		s_Data.SSGIShader->SetInt("u_SceneColor", 0);
 		s_Data.SSGIShader->SetInt("u_SceneDepth", 1);
 		s_Data.SSGIShader->SetInt("u_GIInput", 2);
+		s_Data.SSGIShader->SetInt("u_SecondBounceInput", 7);
 
 		// Generate an HDR GI-only signal so the denoiser never blurs scene color.
 		ssgiData.SurfaceParameters.z = 0.0f;
@@ -709,6 +729,22 @@ namespace Odysseus
 			filterGI(*s_Data.SSGIRawFramebuffer, *s_Data.SSGIFilterFramebufferA, 1);
 			filterGI(*s_Data.SSGIFilterFramebufferA, *s_Data.SSGIFilterFramebufferB, 2);
 			filterGI(*s_Data.SSGIFilterFramebufferB, *s_Data.SSGIFilterFramebufferA, 4);
+			s_Data.SSGIFilterFramebufferA->CopyColorAttachmentTo(*s_Data.SSGIFirstBounceFramebuffer);
+
+			if (ssgiData.BounceParameters.x > 0.0f)
+			{
+				ssgiData.SurfaceParameters.z = 3.0f;
+				ssgiData.SurfaceParameters.w = 1.0f;
+				s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
+				s_Data.SSGIFirstBounceFramebuffer->BindColorAttachment(2);
+				s_Data.SSGIRawFramebuffer->Bind();
+				RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
+				s_Data.SSGIRawFramebuffer->Unbind();
+
+				filterGI(*s_Data.SSGIRawFramebuffer, *s_Data.SSGIFilterFramebufferB, 1);
+				filterGI(*s_Data.SSGIFilterFramebufferB, *s_Data.SSGIFilterFramebufferA, 2);
+				filterGI(*s_Data.SSGIFilterFramebufferA, *s_Data.SSGIFilterFramebufferB, 4);
+			}
 		}
 
 		ssgiData.SurfaceParameters.z = 2.0f;
@@ -716,7 +752,9 @@ namespace Odysseus
 		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
 		s_Data.SSGIOutputFramebuffer->Bind();
 		s_Data.SSGISourceFramebuffer->BindColorAttachment(0);
-		(debugView ? s_Data.SSGIRawFramebuffer : s_Data.SSGIFilterFramebufferA)->BindColorAttachment(2);
+		(debugView ? s_Data.SSGIRawFramebuffer : s_Data.SSGIFirstBounceFramebuffer)->BindColorAttachment(2);
+		if (!debugView)
+			s_Data.SSGIFilterFramebufferB->BindColorAttachment(7);
 		RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
 		s_Data.SSGIOutputFramebuffer->Unbind();
 		s_Data.SSGIOutputFramebuffer->CopyColorAttachmentTo(sceneFramebuffer);
@@ -773,9 +811,8 @@ namespace Odysseus
 		RenderCommand::DrawIndexed(src.RenderData);
 	}
 
-	void Renderer2D::DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, float radius, int entityID)
+	void Odysseus::Renderer2D::DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, bool useTemperature, int temperature, int entityID)
 	{
-		(void)radius;
 		(void)entityID;
 		if (s_Data.Lights.Counts.x >= static_cast<int>(Renderer2DData::MaxLights))
 		{
@@ -786,12 +823,12 @@ namespace Odysseus
 		const size_t index = static_cast<size_t>(s_Data.Lights.Counts.x++);
 		s_Data.Lights.PointPositions[index] = glm::vec4(position, intensity);
 		s_Data.Lights.PointColors[index] = glm::vec4(color, 1.0f);
+		s_Data.Lights.PointTemperatureAndMode[index] = glm::ivec4(temperature, useTemperature ? 1 : 0, 0, 0);
 		s_Data.m_LightBuffer->SetData(0, sizeof(Renderer2DData::LightBufferData), &s_Data.Lights);
 	}
 
-	void Renderer2D::DrawDirectionalLight(const glm::vec3& direction, const glm::vec3& color, float intensity, float radius, int entityID)
+	void Odysseus::Renderer2D::DrawDirectionalLight(const glm::vec3& direction, const glm::vec3& color, float intensity, bool useTemperature, int temperature, int entityID)
 	{
-		(void)radius;
 		(void)entityID;
 		if (s_Data.Lights.Counts.y >= static_cast<int>(Renderer2DData::MaxLights))
 		{
@@ -802,6 +839,7 @@ namespace Odysseus
 		const size_t index = static_cast<size_t>(s_Data.Lights.Counts.y++);
 		s_Data.Lights.DirectionalDirections[index] = glm::vec4(direction, intensity);
 		s_Data.Lights.DirectionalColors[index] = glm::vec4(color, 1.0f);
+		s_Data.Lights.DirectionalTemperatureAndMode[index] = glm::ivec4(temperature, useTemperature ? 1 : 0, 0, 0);
 		s_Data.m_LightBuffer->SetData(0, sizeof(Renderer2DData::LightBufferData), &s_Data.Lights);
 	}
 

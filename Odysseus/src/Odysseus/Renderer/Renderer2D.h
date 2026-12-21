@@ -60,12 +60,13 @@ namespace Odysseus
 			float PixelThicknessScale = 3.0f;
 			float RayOriginBias = 0.035f;
 			float ThicknessDistanceScale = 0.15f;
+			float SecondBounceEnergy = 0.35f;
 		};
 
 		static void ApplySSGI(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, const glm::vec3& cameraPosition, bool debugView, const SSGISettings& settings);
 
-		static void DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, float radius = 100.0f, int entityID = -1);
-		static void DrawDirectionalLight(const glm::vec3& direction, const glm::vec3& color, float intensity, float radius = 100.0f, int entityID = -1);
+		static void DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, bool useTemperature, int temperature, int entityID = -1);
+		static void DrawDirectionalLight(const glm::vec3& direction, const glm::vec3& color, float intensity, bool useTemperature, int temperature, int entityID = -1);
 
 		//Stats
 		struct Statistics

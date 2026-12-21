@@ -86,7 +86,7 @@ namespace Odysseus
 			{
 				m_CameraController.OnUpdate(updateTime);
 			}
-			mainCameraEditor.Update(updateTime);
+			mainCameraEditor.Update(updateTime, IsMouseOverViewport() && !bIsUsingGizmo);
 		}
 
 		Renderer2D::ResetStats();
@@ -418,6 +418,7 @@ namespace Odysseus
 							ssgiSettings.PixelThicknessScale = DrawFloatControl("Pixel thickness scale", ssgiSettings.PixelThicknessScale, 0.0f, 0.0f, 10.0f, collumWidth);
 							ssgiSettings.RayOriginBias = DrawFloatControl("Ray origin bias", ssgiSettings.RayOriginBias, 0.0f, 0.0f, 0.5f, collumWidth);
 							ssgiSettings.ThicknessDistanceScale = DrawFloatControl("Thickness distance scale", ssgiSettings.ThicknessDistanceScale, 0.0f, 0.0f, 1.0f, collumWidth);
+							ssgiSettings.SecondBounceEnergy = DrawFloatControl("Second bounce energy", ssgiSettings.SecondBounceEnergy, 0.35f, 0.0f, 1.0f, collumWidth);
 						}
 					}
 					ImGui::EndPopup();
@@ -532,10 +533,11 @@ namespace Odysseus
 
 	void EditorLayer::OnEvent(Event& e)
 	{
-		m_CameraController.OnEvent(e);
-		if (!bIsUsingGizmo)
+		if (IsMouseOverViewport())
 		{
-			mainCameraEditor.OnEvent(e);
+			m_CameraController.OnEvent(e);
+			if (!bIsUsingGizmo)
+				mainCameraEditor.OnEvent(e);
 		}
 
 		if (e.GetEventType() == EventType::WindowResize)
@@ -668,10 +670,18 @@ namespace Odysseus
 	{
 		if (e.GetMouseButton() == (int)Mouse::ButtonLeft)
 		{
-			if (bIsViewportHovered && !ImGuizmo::IsOver())
+			if (IsMouseOverViewport() && !ImGuizmo::IsOver())
 				hierarchyPanel.SetSelectedObject(hoveredObject);
 		}
 		return false;
+	}
+
+	bool EditorLayer::IsMouseOverViewport() const
+	{
+		const auto [mouseX, mouseY] = Input::GetMousePos();
+		return bIsViewportHovered
+			&& mouseX >= vec_ViewportBounds[0].x && mouseY >= vec_ViewportBounds[0].y
+			&& mouseX < vec_ViewportBounds[1].x && mouseY < vec_ViewportBounds[1].y;
 	}
 
 	float EditorLayer::DrawFloatControl(const std::string& label, float currentValue, float resetValue, float min, float max, float columnWidth)
