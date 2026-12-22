@@ -355,10 +355,7 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float voxelSize)
 			float absorbed = prevTransmittance - transmittance;
 
 			radiance += absorbed * voxel.rgb * lodWeight;
-			transmittance *= 1.0f - opacity;
 		}
-		else
-			return vec3(0.0f);
 
 		distanceAlongCone += max(voxelSize * 1.5f, distanceAlongCone * 0.8f);
 	}
