@@ -514,6 +514,7 @@ namespace Odysseus
 		s_PhaosUBO = nullptr;
 		s_RegionalAtlas.Shutdown();
 		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
+		s_RegionalPendingLighting.clear();
 		s_RegionalFrameIndex = 0;
 		s_RegionalLightingCursor = 0;
 		s_RadianceResourcesInitialized = false;
