@@ -27,6 +27,7 @@ namespace Odysseus
 		bool SetBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod);
 		void RemoveBrick(uint32_t slot);
 		void InjectDirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
+		void PropagateIndirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
 		void BindForSampling() const;
 		bool IsValidSlot(uint32_t slot) const { return slot < Capacity; }
 		static glm::ivec3 GetSlotOrigin(uint32_t slot);
@@ -34,14 +35,17 @@ namespace Odysseus
 		const Ref<Texture3D>& GetAlbedo() const { return m_Albedo; }
 		const Ref<Texture3D>& GetNormals() const { return m_Normals; }
 		const Ref<Texture3D>& GetRadiance() const { return m_Radiance; }
+		const Ref<Texture3D>& GetBounce() const { return m_Bounce; }
 		const Ref<Texture3D>& GetDirectional() const { return m_Directional; }
 
 	private:
 		Ref<Texture3D> m_Albedo;
 		Ref<Texture3D> m_Normals;
 		Ref<Texture3D> m_Radiance;
+		Ref<Texture3D> m_Bounce;
 		Ref<Texture3D> m_Directional;
 		Ref<Shader> m_RadianceInjectShader;
+		Ref<Shader> m_RadianceBounceShader;
 		Ref<UniformBuffer> m_BrickUBO;
 		Ref<UniformBuffer> m_DispatchUBO;
 		struct DispatchData { glm::ivec4 AtlasOrigin{0}; glm::vec4 BrickOriginSize{0.0f}; glm::ivec4 BrickSettings{int(BrickResolution), 0, 0, 0}; };
