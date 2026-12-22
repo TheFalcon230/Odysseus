@@ -464,6 +464,8 @@ namespace Odysseus
 		s_RadianceInjectUBO = UniformBuffer::Create(sizeof(PhaosRadianceInjectData), 10, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
 		s_RegionalAtlas.Initialize();
+		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
+		s_RegionalFrameIndex = 0;
 
 		Texture3DSpecification spec;
 		spec.Width = spec.Height = spec.Depth = Resolution;
@@ -502,6 +504,8 @@ namespace Odysseus
 		s_RadianceInjectUBO = nullptr;
 		s_PhaosUBO = nullptr;
 		s_RegionalAtlas.Shutdown();
+		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
+		s_RegionalFrameIndex = 0;
 		s_RadianceResourcesInitialized = false;
 	}
 
