@@ -129,10 +129,10 @@ namespace Odysseus
 
 	void OpenGLTexture2D::SetData(void* data, uint32_t size)
 	{
-		NotifyContentChanged();
 		uint32_t bytePerPixel = m_DataFormat == GL_RGBA ? 4 : 3;
 		ODC_CORE_ASSERT(size == m_Width * m_Height * bytePerPixel, "Data must be entire texture!");
 		glTextureSubImage2D(m_RendererID, 0, 0, 0, m_Width, m_Height, m_DataFormat, GL_UNSIGNED_BYTE, data);
+		NotifyContentChanged();
 	}
 
 	void OpenGLTexture2D::Bind(uint32_t slot) const
