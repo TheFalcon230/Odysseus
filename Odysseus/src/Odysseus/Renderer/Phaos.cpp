@@ -1,0 +1,93 @@
+#include "odcpch.h"
+#include "Odysseus/Renderer/Phaos.h"
+
+#include "Odysseus/Renderer/PhaosGI.h"
+#include "Odysseus/Renderer/PhaosVoxelRepresentation.h"
+#include "Odysseus/Renderer/PhaosVoxelRadianceSystem.h"
+#include "Odysseus/Renderer/PhaosResourceManager.h"
+
+namespace Odysseus
+{
+	static PhaosVoxelRepresentation s_SceneRepresentation;
+	static PhaosVoxelRadianceSystem s_RadianceSystem;
+	static PhaosResourceManager s_ResourceManager;
+	void Phaos::Init()
+	{
+		s_ResourceManager.Initialize(s_SceneRepresentation, s_RadianceSystem);
+	}
+
+	void Phaos::Shutdown()
+	{
+		s_ResourceManager.Shutdown(s_SceneRepresentation, s_RadianceSystem);
+	}
+
+	void Phaos::BeginFrame(const glm::vec3& cameraPosition)
+	{
+		s_SceneRepresentation.BeginFrame(cameraPosition);
+	}
+
+	void Phaos::SubmitMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
+	{
+		s_SceneRepresentation.SubmitMesh(transform, mesh);
+	}
+
+	void Phaos::UpdateDirectLighting()
+	{
+		s_RadianceSystem.UpdateDirectLighting();
+	}
+
+	void Phaos::UpdateIndirectLighting(uint32_t bounceCount)
+	{
+		s_RadianceSystem.UpdateIndirectLighting(bounceCount);
+	}
+
+	void Phaos::BindForRendering(float intensity, bool enabled)
+	{
+		s_RadianceSystem.BindForRendering(intensity, enabled);
+	}
+
+	void Phaos::EndFrame()
+	{
+		s_RadianceSystem.EndFrame();
+	}
+
+	void Phaos::DrawDebug()
+	{
+		PhaosGI::DrawDebug();
+	}
+
+	void Phaos::SetDebugEnabled(bool enabled)
+	{
+		PhaosGI::EnableDebug(enabled);
+	}
+
+	bool Phaos::IsDebugEnabled()
+	{
+		return PhaosGI::IsDebugEnabled();
+	}
+
+	void Phaos::SetDebugLevel(int level)
+	{
+		PhaosGI::SetDebugLevel(level);
+	}
+
+	int Phaos::GetDebugLevel()
+	{
+		return PhaosGI::GetDebugLevel();
+	}
+
+	uint32_t Phaos::GetLevelCount()
+	{
+		return PhaosGI::LevelCount;
+	}
+
+	void Phaos::SetResolution(uint32_t resolution)
+	{
+		PhaosGI::SetResolution(resolution);
+	}
+
+	uint32_t Phaos::GetResolution()
+	{
+		return PhaosGI::GetResolution();
+	}
+}

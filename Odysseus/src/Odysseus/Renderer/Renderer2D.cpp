@@ -1,5 +1,6 @@
 #include "odcpch.h"
 #include "Odysseus/Renderer/Renderer2D.h"
+#include "Odysseus/Renderer/Phaos.h"
 
 #include "Odysseus/Renderer/VertexArray.h"
 #include "Odysseus/Renderer/Shader.h"
@@ -396,7 +397,7 @@ namespace Odysseus
 		s_Data.ShadowFramebuffer = Framebuffer::Create(shadowFramebufferSpec);
 		BindPBRShaderForRendering();
 
-		PhaosGI::Init();
+		Phaos::Init();
 
 		s_Data.TextureSlots[0] = s_Data.defaultAlbedoTexture;
 
@@ -460,7 +461,7 @@ namespace Odysseus
 		s_DirectionalShadowFramebuffer = 0;
 		s_DirectionalShadowTexture = 0;
 
-		PhaosGI::Shutdown();
+		Phaos::Shutdown();
 	}
 
 	void Renderer2D::BeginScene(const OrthographicCamera& camera)

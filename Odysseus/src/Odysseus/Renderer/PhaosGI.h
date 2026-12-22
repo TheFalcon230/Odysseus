@@ -13,8 +13,12 @@ namespace Odysseus
 		static uint32_t Resolution;
 		static constexpr float BaseVoxelSize = .2f; // 20 cm, doubled at each level
 
-		static void Init();
+		static void Init(); // Compatibility: initializes both resource groups.
 		static void Shutdown();
+		static void InitSceneResources();
+		static void ShutdownSceneResources();
+		static void InitRadianceResources();
+		static void ShutdownRadianceResources();
 
 		static void BeginFrame(const glm::vec3& cameraPosition); // snap windows, clear volumes
 		static void VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh);
