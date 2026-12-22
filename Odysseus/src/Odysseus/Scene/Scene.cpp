@@ -431,9 +431,9 @@ namespace Odysseus
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
 				Phaos::SubmitMesh(transform.Transform(), mesh);
 			}
-			Phaos::EndFrame();
 			Phaos::UpdateDirectLighting();
 			Phaos::UpdateIndirectLighting(2);
+			Phaos::EndFrame();
 			// Match the editor path: bind the active clipmap before PBR mesh draws.
 			Phaos::BindForRendering(.35f, true);
 
@@ -499,9 +499,9 @@ namespace Odysseus
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
 				Phaos::SubmitMesh(transform.Transform(), mesh);
 			}
-			Phaos::EndFrame();
 			Phaos::UpdateDirectLighting();
 			Phaos::UpdateIndirectLighting(2);
+			Phaos::EndFrame();
 
 			Phaos::BindForRendering(.35f, true);
 
