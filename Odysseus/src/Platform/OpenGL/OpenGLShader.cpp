@@ -4,6 +4,8 @@
 #include "Odysseus/Core/Timer.h"
 
 #include <fstream>
+#include <sstream>
+#include <unordered_set>
 #include <functional>
 #include <glad/glad.h>
 #include <glm/gtc/type_ptr.hpp>
@@ -16,6 +18,59 @@
 namespace Odysseus
 {
 	namespace Utils {
+
+		static std::string ExpandIncludes(
+			const std::string& source,
+			const std::filesystem::path& sourcePath,
+			std::unordered_set<std::string>& includeStack)
+		{
+			const std::string normalizedPath = sourcePath.lexically_normal().string();
+			if (includeStack.find(normalizedPath) != includeStack.end())
+			{
+				ODC_CORE_ERROR("Circular shader include detected: {0}", normalizedPath);
+				return {};
+			}
+
+			includeStack.insert(normalizedPath);
+			std::istringstream input(source);
+			std::ostringstream output;
+			std::string line;
+			while (std::getline(input, line))
+			{
+				const size_t first = line.find_first_not_of(" \t");
+				if (first != std::string::npos && line.compare(first, 9, "#include ") == 0)
+				{
+					const size_t quoteStart = line.find('"', first + 9);
+					const size_t quoteEnd = quoteStart == std::string::npos
+						? std::string::npos : line.find('"', quoteStart + 1);
+					if (quoteStart == std::string::npos || quoteEnd == std::string::npos)
+					{
+						ODC_CORE_ERROR("Malformed shader include in {0}: {1}", normalizedPath, line);
+						continue;
+					}
+
+					const std::filesystem::path includePath =
+						sourcePath.parent_path() / line.substr(quoteStart + 1, quoteEnd - quoteStart - 1);
+					std::ifstream includeFile(includePath, std::ios::in | std::ios::binary);
+					if (!includeFile)
+					{
+						ODC_CORE_ERROR("Could not open shader include '{0}' from '{1}'",
+							includePath.string(), normalizedPath);
+						continue;
+					}
+
+					std::ostringstream includeContents;
+					includeContents << includeFile.rdbuf();
+					output << ExpandIncludes(includeContents.str(), includePath, includeStack) << '\\n';
+				}
+				else
+				{
+					output << line << '\\n';
+				}
+			}
+			includeStack.erase(normalizedPath);
+			return output.str();
+		}
 
 		static GLenum ShaderTypeFromString(const std::string& type)
 		{
@@ -115,6 +170,8 @@ namespace Odysseus
 		Utils::CreateCacheDirectoryIfNeeded();
 
 		std::string source = ReadFile(path);
+		std::unordered_set<std::string> includeStack;
+		source = Utils::ExpandIncludes(source, std::filesystem::path(path), includeStack);
 		auto shaderSources = PreProcess(source);
 
 		{
