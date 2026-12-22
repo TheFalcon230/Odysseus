@@ -344,6 +344,7 @@ namespace Odysseus
 
     static void ProcessRegionalWork()
     {
+        if (!s_RadianceResourcesInitialized || !s_RegionalAtlas.IsInitialized()) return;
         ODC_PROFILE_SCOPE("PhaosGI Regional Brick Streaming");
         PhaosRegionalWorkBudget budget;
         budget.MaxRequests = 16;
