@@ -133,6 +133,7 @@ namespace Odysseus
 		bool CompleteEviction(const PhaosBrickCoordinate& coordinate);
 		bool TryGetBrick(const PhaosBrickCoordinate& coordinate, PhaosRegionalBrick& outBrick) const;
 		PhaosRegionalStats GetStats() const;
+		std::vector<PhaosRegionalBrick> GetResidentBricks() const;
 		const PhaosWorldPosition& GetCameraPosition() const { return m_CameraPosition; }
 
 	private:
