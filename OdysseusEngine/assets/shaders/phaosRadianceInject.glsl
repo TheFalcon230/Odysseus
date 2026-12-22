@@ -27,6 +27,7 @@ layout(std140, binding = 10) uniform PhaosRadianceInjectData
 layout(binding = 0) uniform usampler3D u_AlbedoVoxels;
 layout(binding = 1) uniform usampler3D u_NormalVoxels;
 layout(rgba16f, binding = 0) writeonly uniform image3D u_RadianceVoxels;
+layout(rgba16f, binding = 1) writeonly uniform image3D u_DirectionalVoxels;
 
 ivec3 WrapCoord(ivec3 coord)
 {
@@ -57,6 +58,25 @@ vec3 DirectionalColor(int i)
         ? TemperatureToLinear(u_DirectionalTemperatureAndMode[i].x) : u_DirectionalColors[i].rgb;
 }
 
+bool IsOccluded(vec3 surfacePosition, vec3 rayDirection, float maxDistance, ivec3 res)
+{
+    float stepLength = max(u_VoxelSize.x * 1.5, maxDistance / 24.0);
+    for (int stepIndex = 1; stepIndex < 24; ++stepIndex)
+    {
+        float distanceAlongRay = float(stepIndex) * stepLength;
+        if (distanceAlongRay >= maxDistance - u_VoxelSize.x)
+            break;
+        vec3 samplePosition = surfacePosition + rayDirection * distanceAlongRay;
+        ivec3 absoluteVoxel = ivec3(floor(samplePosition / u_VoxelSize.x));
+        ivec3 localVoxel = absoluteVoxel - u_WindowMin.xyz;
+        if (any(lessThan(localVoxel, ivec3(0))) || any(greaterThanEqual(localVoxel, res)))
+            continue;
+        if (texelFetch(u_AlbedoVoxels, WrapCoord(localVoxel), 0).r != 0u)
+            return true;
+    }
+    return false;
+}
+
 void main()
 {
     ivec3 coord = ivec3(gl_GlobalInvocationID.xyz);
@@ -70,6 +90,7 @@ void main()
     if (albedoOccupancy.a <= 0.0)
     {
         imageStore(u_RadianceVoxels, wrapped, vec4(0.0));
+        imageStore(u_DirectionalVoxels, wrapped, vec4(0.0));
         return;
     }
 
@@ -77,6 +98,7 @@ void main()
     vec3 normal = normalize(unpackSnorm4x8(packedNormal).xyz);
     vec3 worldPosition = (vec3(u_WindowMin.xyz + coord) + 0.5) * u_VoxelSize.x;
     vec3 radiance = vec3(0.0);
+    vec3 surfacePosition = worldPosition + normal * (u_VoxelSize.x * 1.5);
 
     for (int i = 0; i < min(u_LightCounts.x, MAX_LIGHTS); ++i)
     {
@@ -84,18 +106,25 @@ void main()
         float distanceSquared = max(dot(toLight, toLight), 0.01);
         vec3 lightDirection = toLight * inversesqrt(distanceSquared);
         float nDotL = max(dot(normal, lightDirection), 0.0);
-        radiance += PointColor(i) * u_PointPositions[i].w * nDotL / distanceSquared;
+        float lightDistance = sqrt(distanceSquared);
+        if (nDotL > 0.0 && !IsOccluded(surfacePosition, lightDirection, lightDistance, res))
+            radiance += PointColor(i) * u_PointPositions[i].w * nDotL / distanceSquared;
     }
 
     for (int i = 0; i < min(u_LightCounts.y, MAX_LIGHTS); ++i)
     {
         vec3 lightDirection = normalize(-u_DirectionalDirections[i].xyz);
         float nDotL = max(dot(normal, lightDirection), 0.0);
-        radiance += DirectionalColor(i) * u_DirectionalDirections[i].w * nDotL;
+        float shadowDistance = float(res.x) * u_VoxelSize.x * 0.5;
+        if (nDotL > 0.0 && !IsOccluded(surfacePosition, lightDirection, shadowDistance, res))
+            radiance += DirectionalColor(i) * u_DirectionalDirections[i].w * nDotL;
     }
 
     // Store diffuse outgoing radiance. Albedo remains in its own volume and is
     // applied by the later cone-tracing/integration stage.
     radiance *= albedoOccupancy.rgb / 3.14159265359;
     imageStore(u_RadianceVoxels, wrapped, vec4(radiance, 1.0));
+    // First-order directional moment: outgoing energy weighted by the
+    // occupied surface normal. Consumers can use it to orient radiance.
+    imageStore(u_DirectionalVoxels, wrapped, vec4(radiance * normal, length(radiance)));
 }
