@@ -46,7 +46,7 @@ namespace Odysseus
 		bool IsValid() const { return Slot != UINT32_MAX; }
 	};
 
-	// CPU-side allocator contract for a future fixed-capacity GPU brick pool.
+	// CPU-side allocator contract for the fixed-capacity regional GPU atlas.
 	// Generation checks prevent stale logical mappings from accessing reused slots.
 	class ODYSSEUS_API PhaosBrickPool
 	{
@@ -116,8 +116,8 @@ namespace Odysseus
 		uint32_t DeferredUpdates = 0;
 	};
 
-	// CPU residency/scheduling layer. It deliberately does not issue GL calls:
-	// renderer-thread upload and radiance work consume the returned work lists.
+	// CPU residency/scheduling layer. Renderer-thread code consumes its work lists
+	// and performs the matching GPU atlas operations.
 	class ODYSSEUS_API PhaosRegionalWorld
 	{
 	public:
