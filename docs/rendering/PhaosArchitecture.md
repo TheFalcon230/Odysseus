@@ -11,10 +11,11 @@ This document establishes the architectural contract for the Milestone 1 core-ar
 The current implementation is a five-level camera-centred voxel clipmap system:
 
 - Geometry is voxelized into packed occupancy/albedo and normal volumes.
-- Direct radiance is injected into per-level radiance volumes.
-- Indirect radiance is propagated through per-level bounce volumes.
-- The PBR path consumes the resulting radiance volumes.
-- Clipmap geometry is retained between frames and rebuilt when tracked scene content or clipmap windows change. Radiance volumes are still regenerated each frame.
+- Direct radiance is injected into per-level radiance volumes with voxel-space visibility tests.
+- First-order directional radiance moments are stored alongside isotropic radiance and propagated through diffuse bounces.
+- Edge-aware spatial reconstruction and adaptive temporal accumulation produce a persistent radiance history.
+- The PBR path consumes cascaded radiance and directional moments through the stable shader interface.
+- Clipmap geometry is retained between frames and rebuilt when tracked scene content or clipmap windows change. Radiance history is retained between frames and invalidated when geometry or clipmap windows change.
 
 The existing `PhaosGI` entry points are the compatibility baseline. Existing rendering behaviour should remain available throughout the architecture migration.
 
@@ -94,6 +95,35 @@ A dirty object's old and new bounds are cleared. Since a cleared voxel may also 
 - The mesh revision refreshes the renderer-owned GPU buffers on the next scene submission. Callers that mutate mesh asset contents must increment the asset revision after the edit.
 - Radiance volumes are still regenerated every frame. Persistent radiance and temporal accumulation are Milestone 3 work.
 - Build, shader/runtime and visual validation of partial clears, overlap restoration, and clipmap scrolling remain pending.
+
+## Milestone 3 — Advanced Radiance System
+
+**Implementation progress:** Steps 3.1–3.6 have been implemented on `phaos/development`. They are source-level changes only at this stage; local C++ compilation, GLSL compilation, GPU execution, visual quality and performance validation remain pending.
+
+- **3.1 Directional radiance:** each cascade has directional-moment volumes. Direct outgoing radiance is weighted by the occupied surface normal; the moment is propagated alongside radiance during diffuse bounces and consumed by the PBR cone tracer to orient energy.
+- **3.2 Voxel visibility:** direct point and directional light injection performs bounded occupancy ray checks through the current voxel clipmap before adding direct energy. This is a conservative voxel-space visibility approximation, not a replacement for shadow maps or ray-traced visibility.
+- **3.3 Filtering and reconstruction:** a dedicated compute pass performs edge-aware six-neighbour radiance reconstruction, weighting neighbours by normal similarity to reduce noise without indiscriminately blending opposing surfaces.
+- **3.4 Temporal accumulation:** radiance is blended with a persistent per-cascade history. History weight adapts to relative lighting changes, reducing ghosting when dynamic lights change. History is reset after scene geometry or clipmap-window changes.
+- **3.5 Radiance caching:** the history volumes persist across frames and are reused by the temporal pass. Geometry/window invalidation conservatively resets the history; finer dirty-region history invalidation is a future optimization.
+- **3.6 Dynamic lighting and multi-bounce:** direct light is reinjected each frame from the current light buffer; temporal responsiveness increases when lighting changes. Diffuse bounce propagation carries directional moments, clamps extreme energy, and limits the bounce count to four.
+
+### Milestone 3 implementation boundaries
+
+- The directional representation is a first-order surface-normal-weighted moment, not a full six-lobe or spherical-harmonic radiance field.
+- Voxel visibility is bounded to the active cascade and can miss occluders outside it.
+- Temporal history is invalidated globally when any scene dirty work or clipmap shift occurs. Per-region radiance invalidation is not implemented yet.
+- The current radiance path still evaluates all voxels in each cascade; this milestone improves quality and stability but does not yet provide a fully sparse radiance update scheduler.
+- Additional directional and history textures increase GPU memory use. Measure actual allocation and frame cost on target hardware before increasing resolution or cascade count.
+
+### Milestone 3 validation criteria
+
+1. Build the C++ engine and compile all three Phaos compute shaders.
+2. Confirm directional moments are non-zero on lit surfaces and visible cone tracing remains stable.
+3. Test point and directional lights with an occluder between the light and a receiver; check for plausible voxel shadowing and note clipmap-boundary limitations.
+4. Compare filtering disabled/enabled in the debugger or controlled scene; ensure edges do not bleed excessively.
+5. Hold a static scene for several seconds; confirm temporal history settles without flicker or visible trails.
+6. Move a light, change its intensity, move/delete geometry, and move the camera across clipmap boundaries; confirm history responds and no stale radiance remains.
+7. Profile GPU time and memory at all five cascades and supported resolutions. Compare against the pre-Milestone-3 baseline.
 
 ## Later milestones
 
