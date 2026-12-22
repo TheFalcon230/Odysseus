@@ -166,6 +166,14 @@ namespace Odysseus
 		maxVoxel = glm::min(maxVoxel, windowMax);
 		if (glm::any(glm::greaterThanEqual(minVoxel, maxVoxel)))
 			return;
+
+		// Avoid redundant clears when an existing dirty region already covers this one.
+		for (const PhaosDirtyRegion& existing : s_DirtyRegions[levelIndex])
+		{
+			if (glm::all(glm::lessThanEqual(existing.Min, minVoxel))
+				&& glm::all(glm::greaterThanEqual(existing.Max, maxVoxel)))
+				return;
+		}
 		s_DirtyRegions[levelIndex].push_back({ minVoxel, maxVoxel });
 	}
 
