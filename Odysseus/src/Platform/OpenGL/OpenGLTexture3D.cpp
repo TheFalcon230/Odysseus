@@ -110,9 +110,10 @@ namespace Odysseus
 	void OpenGLTexture3D::ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth)
 	{
 		if (width == 0 || height == 0 || depth == 0) return;
-		ODC_CORE_ASSERT(x + width <= m_Specification.Width
-			&& y + height <= m_Specification.Height
-			&& z + depth <= m_Specification.Depth, "Texture3D clear region is out of bounds");
+		ODC_CORE_ASSERT(x <= m_Specification.Width && width <= m_Specification.Width - x
+			&& y <= m_Specification.Height && height <= m_Specification.Height - y
+			&& z <= m_Specification.Depth && depth <= m_Specification.Depth - z,
+			"Texture3D clear region is out of bounds");
 		glClearTexSubImage(m_RendererID, 0, static_cast<GLint>(x), static_cast<GLint>(y), static_cast<GLint>(z),
 			static_cast<GLsizei>(width), static_cast<GLsizei>(height), static_cast<GLsizei>(depth),
 			m_DataFormat, m_DataType, nullptr);
@@ -123,9 +124,10 @@ namespace Odysseus
 	{
 		if (width == 0 || height == 0 || depth == 0) return;
 		ODC_CORE_ASSERT(data != nullptr, "Texture3D upload data must not be null");
-		ODC_CORE_ASSERT(x + width <= m_Specification.Width
-			&& y + height <= m_Specification.Height
-			&& z + depth <= m_Specification.Depth, "Texture3D upload region is out of bounds");
+		ODC_CORE_ASSERT(x <= m_Specification.Width && width <= m_Specification.Width - x
+			&& y <= m_Specification.Height && height <= m_Specification.Height - y
+			&& z <= m_Specification.Depth && depth <= m_Specification.Depth - z,
+			"Texture3D upload region is out of bounds");
 		// R8 uploads may have rows that are not four-byte aligned. Preserve the
 		// caller's unpack state and force tightly-packed rows for this upload.
 		GLint previousUnpackAlignment = 4;
