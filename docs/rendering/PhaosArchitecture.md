@@ -127,7 +127,6 @@ A dirty object's old and new bounds are cleared. Since a cleared voxel may also 
 
 ## Later milestones
 
-- Milestone 3: temporal radiance accumulation, advanced visibility, filtering, and radiance stability.
 - Milestone 4: large-world regional brick streaming and distant radiance.
 - Later representation work: SDF or hardware ray-tracing backends.
 
