@@ -6,6 +6,7 @@
 
 #include "Odysseus/Scene/SceneSerializer.h"
 #include "Odysseus/Renderer/Renderer2D.h"
+#include "Odysseus/Renderer/Phaos.h"
 #include "Odysseus/Utils/PlatformUtils.h"
 
 
@@ -426,9 +427,9 @@ namespace Odysseus
 					if(ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable screen-space global illumination");
 
-					bIsPhaosEnabled = PhaosGI::IsDebugEnabled();
+					bIsPhaosEnabled = Phaos::IsDebugEnabled();
 					if(ImGui::Checkbox("Enable Phaos", &bIsPhaosEnabled))
-						PhaosGI::EnableDebug(bIsPhaosEnabled);
+						Phaos::SetDebugEnabled(bIsPhaosEnabled);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable experimental voxel GI for mesh geometry");
 
@@ -457,13 +458,13 @@ namespace Odysseus
 
 					if (bIsPhaosEnabled)
 					{
-						int phaosLevel = PhaosGI::GetDebugLevel();
-						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, PhaosGI::LevelCount - 1))
-							PhaosGI::SetDebugLevel(phaosLevel);
+						int phaosLevel = Phaos::GetDebugLevel();
+						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, Phaos::GetLevelCount() - 1))
+							Phaos::SetDebugLevel(phaosLevel);
 
-						uint32_t phaosResolution = PhaosGI::GetResolution();
+						uint32_t phaosResolution = Phaos::GetResolution();
 						if (ImGui::SliderInt("Phaos resolution", (int*)&phaosResolution, 16, 512))
-							PhaosGI::SetResolution(phaosResolution);
+							Phaos::SetResolution(phaosResolution);
 					}
 					ImGui::EndPopup();
 				}
