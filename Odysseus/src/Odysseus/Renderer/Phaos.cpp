@@ -95,4 +95,9 @@ namespace Odysseus
 	{
 		return PhaosGI::GetResolution();
 	}
+
+	PhaosRegionalStats Phaos::GetRegionalStats()
+	{
+		return PhaosGI::GetRegionalStats();
+	}
 }
