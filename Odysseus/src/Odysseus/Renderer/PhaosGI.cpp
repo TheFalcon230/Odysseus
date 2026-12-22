@@ -27,6 +27,8 @@ namespace Odysseus
 	struct PhaosLevel
 	{
 		Ref<Texture3D> Volume;
+		Ref<Texture3D> NormalVolume;
+		Ref<Texture3D> RadianceVolume;
 		glm::ivec3 WindowMin{ 0 };
 		float VoxelSize = 0.0f;
 	};
@@ -62,6 +64,7 @@ namespace Odysseus
 
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
 	static Ref<Shader> s_VoxelizeShader;
+	static Ref<Shader> s_RadianceInjectShader;
 	static Ref<UniformBuffer> s_VoxelizeUBO;
 	static Ref<UniformBuffer> s_LightVoxelizeUBO;
 	static Ref<UniformBuffer> s_PhaosUBO;
@@ -75,6 +78,7 @@ namespace Odysseus
 	void PhaosGI::Init()
 	{
 		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
+		s_RadianceInjectShader = Shader::Create("assets/shaders/phaosRadianceInject.glsl");
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
 		s_LightVoxelizeUBO = UniformBuffer::Create(sizeof(PhaosLightVoxelizeData), 8, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
@@ -97,7 +101,14 @@ namespace Odysseus
 		spec.Width = spec.Height = spec.Depth = Resolution;
 		spec.Format = ImageFormat::R32UI;
 		for (auto& level : s_Levels)
+			{
 			level.Volume = Texture3D::Create(spec);
+			level.NormalVolume = Texture3D::Create(spec);
+			Texture3DSpecification radianceSpec = spec;
+			radianceSpec.Format = ImageFormat::RGBA16F;
+			radianceSpec.Linear = true;
+			level.RadianceVolume = Texture3D::Create(radianceSpec);
+		}
 	}
 
 	void PhaosGI::Shutdown()
@@ -111,7 +122,8 @@ namespace Odysseus
 			s_Levels[i].VoxelSize = BaseVoxelSize * float(1u << i);
 			glm::ivec3 center = glm::ivec3(glm::floor(cameraPosition / s_Levels[i].VoxelSize));
 			s_Levels[i].WindowMin = center - glm::ivec3(Resolution / 2); // snapped to the grid
-			s_Levels[i].Volume->Clear(); // naive: rebuild every frame for now
+			s_Levels[i].Volume->Clear(); // Rebuild geometry every frame until incremental updates are implemented.
+			s_Levels[i].NormalVolume->Clear();
 		}
 	}
 
@@ -201,8 +213,38 @@ namespace Odysseus
 			s_VoxelizeUBO->SetData(0, sizeof(data), &data);
 
 			level.Volume->BindImage(0, true, true);
+			level.NormalVolume->BindImage(1, true, true);
 			RenderCommand::DispatchCompute((triCount + 63) / 64, 1, 1);
 		}
+	}
+
+	void PhaosGI::InjectDirectLighting(int activeLevel)
+	{
+		ODC_PROFILE_SCOPE("PhaosGI Direct Radiance Injection");
+		const int levelIndex = std::clamp(activeLevel, 0, int(LevelCount) - 1);
+		const PhaosLevel& level = s_Levels[levelIndex];
+		level.RadianceVolume->Clear();
+
+		struct RadianceInjectData
+		{
+			glm::ivec4 WindowMin;
+			glm::ivec4 ScrollOffset;
+			glm::ivec4 Resolution;
+			glm::vec4 VoxelSize;
+		};
+		RadianceInjectData data{};
+		data.WindowMin = glm::ivec4(level.WindowMin, 0);
+		data.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
+		data.Resolution = glm::ivec4(int(Resolution));
+		data.VoxelSize = glm::vec4(level.VoxelSize);
+		static Ref<UniformBuffer> injectUBO = UniformBuffer::Create(sizeof(RadianceInjectData), 10, BufferUsageType::DYNAMIC_DRAW);
+		injectUBO->SetData(0, sizeof(data), &data);
+		s_RadianceInjectShader->Bind();
+		level.Volume->Bind(0);
+		level.NormalVolume->Bind(1);
+		level.RadianceVolume->BindImage(0, false, true);
+		RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
+		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 	}
 
 	void PhaosGI::DrawPhaos(int activeLevel, float intensity, bool enabled)

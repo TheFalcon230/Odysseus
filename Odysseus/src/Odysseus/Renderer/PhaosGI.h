@@ -18,7 +18,7 @@ namespace Odysseus
 
 		static void BeginFrame(const glm::vec3& cameraPosition); // snap windows, clear volumes
 		static void VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh);
-		static void VoxelizeLight(const glm::vec3& position, const glm::vec3& color, float intensity);
+		static void InjectDirectLighting(int activeLevel);
 		static void DrawPhaos(int activeLevel, float intensity, bool enabled);
 		static void EndFrame(); // barrier
 
