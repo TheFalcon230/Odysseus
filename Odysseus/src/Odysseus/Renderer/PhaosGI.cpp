@@ -7,6 +7,9 @@
 
 #include <algorithm>
 #include <limits>
+#include <cstring>
+#include <unordered_map>
+#include <vector>
 
 namespace Odysseus
 {
@@ -79,6 +82,34 @@ namespace Odysseus
 	static bool s_SceneResourcesInitialized = false;
 	static bool s_RadianceResourcesInitialized = false;
 
+	struct PhaosMeshSubmission
+	{
+		uint32_t ObjectId = 0;
+		glm::mat4 Transform{ 1.0f };
+		MeshRendererComponent Mesh;
+	};
+
+	static std::vector<PhaosMeshSubmission> s_FrameSubmissions;
+	static std::unordered_map<uint32_t, PhaosMeshSubmission> s_CachedSubmissions;
+	static bool s_ClipmapInvalidated = true;
+	static bool s_HasBuiltScene = false;
+
+	static bool HasSubmissionChanged(const PhaosMeshSubmission& cached, const PhaosMeshSubmission& current)
+	{
+		const MeshRendererComponent& a = cached.Mesh;
+		const MeshRendererComponent& b = current.Mesh;
+		return std::memcmp(&cached.Transform, &current.Transform, sizeof(glm::mat4)) != 0
+			|| a.Mesh != b.Mesh
+			|| a.RenderData != b.RenderData
+			|| a.Albedo != b.Albedo
+			|| a.MeshPath != b.MeshPath
+			|| std::memcmp(&a.Color, &b.Color, sizeof(glm::vec4)) != 0
+			|| a.TilingFactor != b.TilingFactor
+			|| a.Roughness != b.Roughness
+			|| a.Metallic != b.Metallic
+			|| a.AO != b.AO;
+		}
+
 	static glm::ivec3 ComputeWrap(const glm::ivec3& windowMin)
 	{
 		const int r = int(PhaosGI::Resolution);
@@ -119,6 +150,10 @@ namespace Odysseus
 			level.NormalVolume = Texture3D::Create(spec);
 		}
 		s_SceneResourcesInitialized = true;
+		s_HasBuiltScene = false;
+		s_ClipmapInvalidated = true;
+		s_CachedSubmissions.clear();
+		s_FrameSubmissions.clear();
 	}
 
 	void PhaosGI::InitRadianceResources()
@@ -175,6 +210,10 @@ namespace Odysseus
 		s_DebugShader = nullptr;
 		s_DebugUBO = nullptr;
 		s_SceneResourcesInitialized = false;
+		s_HasBuiltScene = false;
+		s_ClipmapInvalidated = true;
+		s_CachedSubmissions.clear();
+		s_FrameSubmissions.clear();
 	}
 
 	void PhaosGI::Shutdown()
@@ -186,13 +225,15 @@ namespace Odysseus
 	void PhaosGI::BeginFrame(const glm::vec3& cameraPosition)
 	{
 		if (!s_SceneResourcesInitialized) return;
+		s_FrameSubmissions.clear();
 		for (uint32_t i = 0; i < LevelCount; ++i)
 		{
 			s_Levels[i].VoxelSize = BaseVoxelSize * float(1u << i);
 			glm::ivec3 center = glm::ivec3(glm::floor(cameraPosition / s_Levels[i].VoxelSize));
-			s_Levels[i].WindowMin = center - glm::ivec3(Resolution / 2); // snapped to the grid
-			s_Levels[i].Volume->Clear(); // Rebuild geometry every frame until incremental updates are implemented.
-			s_Levels[i].NormalVolume->Clear();
+			const glm::ivec3 newWindowMin = center - glm::ivec3(Resolution / 2);
+			if (!s_HasBuiltScene || newWindowMin != s_Levels[i].WindowMin)
+				s_ClipmapInvalidated = true;
+			s_Levels[i].WindowMin = newWindowMin;
 		}
 	}
 
@@ -237,7 +278,58 @@ namespace Odysseus
 			worldMin.z <= volumeMax.z && worldMax.z >= volumeMin.z;
 	}
 
-	void PhaosGI::VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
+	void PhaosGI::SubmitMesh(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh)
+	{
+		if (!s_SceneResourcesInitialized) return;
+		PhaosMeshSubmission submission;
+		submission.ObjectId = objectId;
+		submission.Transform = transform;
+		submission.Mesh = mesh;
+		s_FrameSubmissions.emplace_back(std::move(submission));
+	}
+
+	void PhaosGI::FinalizeScene()
+	{
+		if (!s_SceneResourcesInitialized) return;
+
+		bool sceneChanged = s_ClipmapInvalidated || !s_HasBuiltScene
+			|| s_FrameSubmissions.size() != s_CachedSubmissions.size();
+
+		if (!sceneChanged)
+		{
+			for (const PhaosMeshSubmission& current : s_FrameSubmissions)
+			{
+				auto cached = s_CachedSubmissions.find(current.ObjectId);
+				if (cached == s_CachedSubmissions.end() || HasSubmissionChanged(cached->second, current))
+				{
+					sceneChanged = true;
+					break;
+				}
+			}
+		}
+
+		if (!sceneChanged)
+			return;
+
+		ODC_PROFILE_SCOPE("PhaosGI Rebuild Persistent Scene Cache");
+		for (PhaosLevel& level : s_Levels)
+		{
+			level.Volume->Clear();
+			level.NormalVolume->Clear();
+		}
+
+		for (const PhaosMeshSubmission& submission : s_FrameSubmissions)
+			VoxelizeMeshNow(submission.Transform, submission.Mesh);
+
+		s_CachedSubmissions.clear();
+		for (const PhaosMeshSubmission& submission : s_FrameSubmissions)
+			s_CachedSubmissions.emplace(submission.ObjectId, submission);
+
+		s_ClipmapInvalidated = false;
+		s_HasBuiltScene = true;
+	}
+
+	static void VoxelizeMeshNow(const glm::mat4& transform, const MeshRendererComponent& mesh)
 	{
 		if (!s_SceneResourcesInitialized) return;
 		ODC_PROFILE_SCOPE("PhaosGI VoxelizeMesh");
