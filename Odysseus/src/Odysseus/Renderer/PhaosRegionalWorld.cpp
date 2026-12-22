@@ -195,6 +195,8 @@ namespace Odysseus
 				candidates.push_back(&brick);
 		}
 
+		const uint32_t availableUploadSlots = std::min(budget.MaxUploads, m_Pool.GetFreeCount());
+
 		std::sort(candidates.begin(), candidates.end(), [](const PhaosRegionalBrick* a, const PhaosRegionalBrick* b)
 		{
 			if (a->State == PhaosRegionalBrickState::EvictionPending
@@ -228,7 +230,7 @@ namespace Odysseus
 			{
 				if (work.Requests.size() < budget.MaxRequests)
 					work.Requests.push_back(brick->Coordinate);
-				if (m_Pool.GetFreeCount() > 0 && work.Uploads.size() < budget.MaxUploads)
+				if (work.Uploads.size() < availableUploadSlots)
 					work.Uploads.push_back(brick->Coordinate);
 			}
 		}
