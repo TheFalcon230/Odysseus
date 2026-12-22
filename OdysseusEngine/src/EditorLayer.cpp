@@ -465,6 +465,14 @@ namespace Odysseus
 						uint32_t phaosResolution = Phaos::GetResolution();
 						if (ImGui::SliderInt("Phaos resolution", (int*)&phaosResolution, 16, 128))
 							Phaos::SetResolution(phaosResolution);
+
+						const PhaosRegionalStats regionalStats = Phaos::GetRegionalStats();
+						ImGui::Separator();
+						ImGui::Text("Regional bricks: %u / %u resident", regionalStats.ResidentBricks, regionalStats.PoolCapacity);
+						ImGui::Text("Desired: %u | Dirty: %u | Free slots: %u",
+							regionalStats.DesiredBricks, regionalStats.DirtyBricks, regionalStats.FreePoolSlots);
+						ImGui::Text("Deferred requests: %u | Updates: %u",
+							regionalStats.DeferredRequests, regionalStats.DeferredUpdates);
 					}
 					ImGui::EndPopup();
 				}
