@@ -94,7 +94,6 @@ namespace Odysseus
 	static PhaosRegionalAtlas s_RegionalAtlas;
 	static PhaosRegionalWorld s_RegionalWorld(PhaosRegionalAtlas::Capacity);
 	static uint64_t s_RegionalFrameIndex = 0;
-		s_RegionalLightingCursor = 0;
 	static uint32_t s_RegionalLightingCursor = 0;
 	static PhaosWorldPosition s_RegionalCameraPosition(0.0);
 	static Ref<Shader> s_VoxelizeShader;
@@ -490,6 +489,7 @@ namespace Odysseus
 		s_RegionalAtlas.Initialize();
 		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
 		s_RegionalFrameIndex = 0;
+		s_RegionalLightingCursor = 0;
 
 		Texture3DSpecification spec;
 		spec.Width = spec.Height = spec.Depth = Resolution;
