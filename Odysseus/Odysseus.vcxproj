@@ -187,6 +187,7 @@
     <ClInclude Include="src\Odysseus\Renderer\EditorCamera.h" />
     <ClInclude Include="src\Odysseus\Renderer\Framebuffer.h" />
     <ClInclude Include="src\Odysseus\Renderer\GraphicsContext.h" />
+    <ClInclude Include="src\Odysseus\Renderer\Phaos.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosGI.h" />
     <ClInclude Include="src\Odysseus\Renderer\RenderCommand.h" />
     <ClInclude Include="src\Odysseus\Renderer\Renderer.h" />
@@ -655,6 +656,7 @@
     <ClCompile Include="src\Odysseus\Renderer\Camera.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\EditorCamera.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\Framebuffer.cpp" />
+    <ClCompile Include="src\Odysseus\Renderer\Phaos.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\PhaosGI.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\RenderCommand.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\Renderer.cpp" />
