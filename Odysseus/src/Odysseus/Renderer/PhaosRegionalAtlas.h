@@ -3,6 +3,8 @@
 #include <cstdint>
 #include "Odysseus/Core/Core.h"
 #include "Odysseus/Renderer/Texture3D.h"
+#include "Odysseus/Renderer/Shader.h"
+#include "Odysseus/Renderer/UniformBuffer.h"
 
 namespace Odysseus
 {
@@ -22,6 +24,10 @@ namespace Odysseus
 		bool IsInitialized() const { return m_Albedo && m_Normals && m_Radiance && m_Directional; }
 
 		bool ClearSlot(uint32_t slot);
+		bool SetBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod);
+		void RemoveBrick(uint32_t slot);
+		void InjectDirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
+		void BindForSampling() const;
 		bool IsValidSlot(uint32_t slot) const { return slot < Capacity; }
 		static glm::ivec3 GetSlotOrigin(uint32_t slot);
 
@@ -35,5 +41,10 @@ namespace Odysseus
 		Ref<Texture3D> m_Normals;
 		Ref<Texture3D> m_Radiance;
 		Ref<Texture3D> m_Directional;
+		Ref<Shader> m_RadianceInjectShader;
+		Ref<UniformBuffer> m_BrickUBO;
+		struct GpuBrickEntry { glm::vec4 OriginAndVoxelSize{0.0f}; glm::ivec4 AtlasOriginAndLOD{0}; };
+		struct GpuBrickBuffer { glm::ivec4 Settings{0}; GpuBrickEntry Bricks[Capacity]; };
+		GpuBrickBuffer m_GpuData{};
 	};
 }
