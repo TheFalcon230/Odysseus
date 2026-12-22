@@ -1,5 +1,6 @@
 #pragma once
 #include "Odysseus/Renderer/Texture3D.h"
+#include "Odysseus/Renderer/PhaosRegionalWorld.h"
 #include "Odysseus/Renderer/Shader.h"
 #include "Odysseus/Renderer/UniformBuffer.h"
 #include "Odysseus/Scene/Components.h"
@@ -43,5 +44,6 @@ namespace Odysseus
 
 		static void EnableDebug(bool enable);
 		static bool IsDebugEnabled();
+		static PhaosRegionalStats GetRegionalStats();
 	};
 }
