@@ -10,7 +10,7 @@
 namespace Odysseus
 {
 	// A logical brick is independent of its physical GPU pool slot.
-	struct PhaosBrickCoordinate
+\tstruct PhaosBrickLayout;\n\n	struct PhaosBrickCoordinate
 	{
 		int64_t X = 0, Y = 0, Z = 0;
 		uint8_t LOD = 0;
@@ -19,6 +19,18 @@ namespace Odysseus
 		{
 			return X == other.X && Y == other.Y && Z == other.Z && LOD == other.LOD;
 		}
+	};
+
+	struct PhaosBrickLayout
+	{
+		static constexpr uint32_t BrickResolution = 32;
+		static constexpr double BaseVoxelSizeMeters = 1.0;
+		static double VoxelSizeMeters(uint8_t lod)
+		{ return BaseVoxelSizeMeters * static_cast<double>(uint64_t(1) << (lod > 30 ? 30 : lod)); }
+		static double BrickSizeMeters(uint8_t lod)
+		{ return BrickResolution * VoxelSizeMeters(lod); }
+		static PhaosBrickCoordinate ToBrick(const PhaosWorldPosition& position, uint8_t lod);
+		static PhaosWorldPosition BrickOrigin(const PhaosBrickCoordinate& coordinate);
 	};
 
 	struct PhaosBrickCoordinateHash
