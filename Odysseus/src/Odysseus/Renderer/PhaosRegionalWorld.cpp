@@ -186,7 +186,8 @@ namespace Odysseus
 			{
 				if (brick.Handle.IsValid() && brick.State != PhaosRegionalBrickState::EvictionPending)
 					brick.State = PhaosRegionalBrickState::EvictionPending;
-				else if (!brick.Handle.IsValid() && brick.State == PhaosRegionalBrickState::Requested)
+				else if (!brick.Handle.IsValid() && (brick.State == PhaosRegionalBrickState::Requested
+					|| brick.State == PhaosRegionalBrickState::Dirty))
 					brick.State = PhaosRegionalBrickState::Unloaded;
 			}
 
