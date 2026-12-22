@@ -4,19 +4,21 @@
 #include "Odysseus/Renderer/PhaosGI.h"
 #include "Odysseus/Renderer/PhaosVoxelRepresentation.h"
 #include "Odysseus/Renderer/PhaosVoxelRadianceSystem.h"
+#include "Odysseus/Renderer/PhaosResourceManager.h"
 
 namespace Odysseus
 {
 	static PhaosVoxelRepresentation s_SceneRepresentation;
 	static PhaosVoxelRadianceSystem s_RadianceSystem;
+	static PhaosResourceManager s_ResourceManager;
 	void Phaos::Init()
 	{
-		s_SceneRepresentation.Init();
+		s_ResourceManager.Initialize(s_SceneRepresentation, s_RadianceSystem);
 	}
 
 	void Phaos::Shutdown()
 	{
-		s_SceneRepresentation.Shutdown();
+		s_ResourceManager.Shutdown(s_SceneRepresentation, s_RadianceSystem);
 	}
 
 	void Phaos::BeginFrame(const glm::vec3& cameraPosition)
@@ -52,5 +54,40 @@ namespace Odysseus
 	void Phaos::DrawDebug()
 	{
 		PhaosGI::DrawDebug();
+	}
+
+	void Phaos::SetDebugEnabled(bool enabled)
+	{
+		PhaosGI::EnableDebug(enabled);
+	}
+
+	bool Phaos::IsDebugEnabled()
+	{
+		return PhaosGI::IsDebugEnabled();
+	}
+
+	void Phaos::SetDebugLevel(int level)
+	{
+		PhaosGI::SetDebugLevel(level);
+	}
+
+	int Phaos::GetDebugLevel()
+	{
+		return PhaosGI::GetDebugLevel();
+	}
+
+	uint32_t Phaos::GetLevelCount()
+	{
+		return PhaosGI::LevelCount;
+	}
+
+	void Phaos::SetResolution(uint32_t resolution)
+	{
+		PhaosGI::SetResolution(resolution);
+	}
+
+	uint32_t Phaos::GetResolution()
+	{
+		return PhaosGI::GetResolution();
 	}
 }
