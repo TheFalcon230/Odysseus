@@ -44,6 +44,7 @@ namespace Odysseus
 		glm::ivec4 Resolution;
 		glm::vec4  VoxelSize;
 		glm::uvec4 TriangleCount;
+		glm::ivec4 MaterialFlags;
 	};
 	struct PhaosBounceData // std140, binding = 11
 	{
@@ -210,6 +211,10 @@ namespace Odysseus
 			data.Resolution = glm::ivec4(int(Resolution));
 			data.VoxelSize = glm::vec4(level.VoxelSize);
 			data.TriangleCount = glm::uvec4(triCount);
+			data.MaterialFlags = glm::ivec4(mesh.Albedo ? 1 : 0, 0, 0, 0);
+
+			if (mesh.Albedo)
+				mesh.Albedo->Bind(3);
 
 			s_VoxelizeUBO->SetData(0, sizeof(data), &data);
 
