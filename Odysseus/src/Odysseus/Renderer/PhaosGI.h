@@ -30,6 +30,7 @@ namespace Odysseus
 		static void VoxelizeRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, const glm::mat4& transform, MeshRendererComponent& mesh);
 		static bool ClearRegionalBrick(uint32_t slot);
 		static void InjectRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
+		static void PropagateRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
 		static void EndFrame(); // barrier
 
 		static void SetResolution(uint32_t resolution);
