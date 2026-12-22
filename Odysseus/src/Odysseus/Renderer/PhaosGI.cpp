@@ -55,6 +55,17 @@ namespace Odysseus
 		glm::uvec4 TriangleCount;
 		glm::ivec4 MaterialFlags;
 	};
+
+	struct PhaosRegionalVoxelizeData // std140, binding = 14
+	{
+		glm::mat4 Model;
+		glm::vec4 Albedo;
+		glm::vec4 BrickOriginVoxelSize;
+		glm::ivec4 AtlasOrigin;
+		glm::uvec4 TriangleCount;
+		glm::ivec4 MaterialFlags;
+	};
+
 	struct PhaosBounceData // std140, binding = 11
 	{
 		glm::ivec4 WindowMin;
@@ -80,6 +91,8 @@ namespace Odysseus
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
 	static PhaosRegionalAtlas s_RegionalAtlas;
 	static Ref<Shader> s_VoxelizeShader;
+	static Ref<Shader> s_RegionalVoxelizeShader;
+	static Ref<UniformBuffer> s_RegionalVoxelizeUBO;
 	static Ref<Shader> s_RadianceInjectShader;
 	static Ref<Shader> s_RadianceBounceShader;
 	static Ref<Shader> s_RadianceTemporalShader;
@@ -273,6 +286,8 @@ namespace Odysseus
 		if (s_SceneResourcesInitialized) return;
 
 		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
+		s_RegionalVoxelizeShader = Shader::Create("assets/shaders/phaosRegionalVoxelize.glsl");
+		s_RegionalVoxelizeUBO = UniformBuffer::Create(sizeof(PhaosRegionalVoxelizeData), 14, BufferUsageType::DYNAMIC_DRAW);
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
 		s_DebugShader = Shader::Create("assets/shaders/phaos_debug.glsl");
 		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 9, BufferUsageType::DYNAMIC_DRAW);
@@ -363,6 +378,8 @@ namespace Odysseus
 			level.NormalVolume = nullptr;
 		}
 		s_VoxelizeShader = nullptr;
+		s_RegionalVoxelizeShader = nullptr;
+		s_RegionalVoxelizeUBO = nullptr;
 		s_VoxelizeUBO = nullptr;
 		s_DebugCubeVA = nullptr;
 		s_DebugShader = nullptr;
@@ -711,8 +728,45 @@ namespace Odysseus
 		}
 	}
 
+	void PhaosGI::VoxelizeRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize,
+		const glm::mat4& transform, MeshRendererComponent& mesh)
+	{
+		if (!s_SceneResourcesInitialized || !s_RegionalVoxelizeShader
+			|| !s_RegionalVoxelizeUBO || !s_RegionalAtlas.IsInitialized()
+			|| !mesh.RenderData || !mesh.Mesh || voxelSize <= 0.0f
+			|| !s_RegionalAtlas.IsValidSlot(slot))
+			return;
+
+		auto& vertexBuffer = mesh.RenderData->GetVertexBuffers()[0];
+		auto& indexBuffer = mesh.RenderData->GetIndexBuffer();
+		const uint32_t triangleCount = indexBuffer->GetCount() / 3;
+		if (triangleCount == 0)
+			return;
+
+		PhaosRegionalVoxelizeData data{};
+		data.Model = transform;
+		data.Albedo = mesh.Color;
+		data.BrickOriginVoxelSize = glm::vec4(worldOrigin, voxelSize);
+		data.AtlasOrigin = glm::ivec4(PhaosRegionalAtlas::GetSlotOrigin(slot), 0);
+		data.TriangleCount = glm::uvec4(triangleCount, 0, 0, 0);
+		data.MaterialFlags = glm::ivec4(mesh.Albedo ? 1 : 0, 0, 0, 0);
+		s_RegionalVoxelizeUBO->SetData(0, sizeof(data), &data);
+		s_RegionalVoxelizeUBO->Bind();
+
+		s_RegionalVoxelizeShader->Bind();
+		vertexBuffer->BindAsStorage(0);
+		indexBuffer->BindAsStorage(1);
+		if (mesh.Albedo)
+			mesh.Albedo->Bind(3);
+		s_RegionalAtlas.GetAlbedo()->BindImage(0, true, true);
+		s_RegionalAtlas.GetNormals()->BindImage(1, true, true);
+		RenderCommand::DispatchCompute((triangleCount + 63) / 64, 1, 1);
+		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+	}
+
 	bool PhaosGI::RegisterRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod)
 	{
+		if (!s_RegionalAtlas.ClearSlot(slot)) return false;
 		return s_RegionalAtlas.SetBrick(slot, worldOrigin, voxelSize, lod);
 	}
 
