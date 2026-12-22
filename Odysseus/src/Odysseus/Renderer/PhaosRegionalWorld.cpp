@@ -140,9 +140,10 @@ namespace Odysseus
 			brick.Coordinate = coordinate;
 		brick.DistanceSquared = std::max(0.0, distanceSquared);
 		brick.LastTouchedFrame = m_FrameIndex;
-		if (brick.State == PhaosRegionalBrickState::Unloaded
-			|| brick.State == PhaosRegionalBrickState::EvictionPending)
+		if (brick.State == PhaosRegionalBrickState::Unloaded)
 			brick.State = PhaosRegionalBrickState::Requested;
+		else if (brick.State == PhaosRegionalBrickState::EvictionPending)
+			brick.State = brick.Handle.IsValid() ? PhaosRegionalBrickState::Resident : PhaosRegionalBrickState::Requested;
 	}
 
 	void PhaosRegionalWorld::MarkDirty(const PhaosBrickCoordinate& coordinate, uint64_t contentRevision)
