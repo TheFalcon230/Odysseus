@@ -25,5 +25,13 @@ namespace Odysseus
 		// Debug controls are exposed through the core so scene code does not
 		// need to include a concrete representation implementation.
 		static void DrawDebug();
+
+		static void SetDebugEnabled(bool enabled);
+		static bool IsDebugEnabled();
+		static void SetDebugLevel(int level);
+		static int GetDebugLevel();
+		static uint32_t GetLevelCount();
+		static void SetResolution(uint32_t resolution);
+		static uint32_t GetResolution();
 	};
 }
