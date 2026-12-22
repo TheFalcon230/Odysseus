@@ -22,7 +22,7 @@ namespace Odysseus
 		}
 	};
 
-	struct PhaosBrickLayout
+	struct ODYSSEUS_API PhaosBrickLayout
 	{
 		static constexpr uint32_t BrickResolution = 32;
 		static constexpr double BaseVoxelSizeMeters = 1.0;
@@ -34,7 +34,7 @@ namespace Odysseus
 		static PhaosWorldPosition BrickOrigin(const PhaosBrickCoordinate& coordinate);
 	};
 
-	struct PhaosBrickCoordinateHash
+	struct ODYSSEUS_API PhaosBrickCoordinateHash
 	{
 		std::size_t operator()(const PhaosBrickCoordinate& value) const noexcept;
 	};
