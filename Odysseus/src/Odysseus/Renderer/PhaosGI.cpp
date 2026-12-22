@@ -36,6 +36,9 @@ namespace Odysseus
 		Ref<Texture3D> RadianceVolume;
 		Ref<Texture3D> BounceVolume;
 		Ref<Texture3D> FinalRadianceVolume;
+		Ref<Texture3D> DirectionalVolume;
+		Ref<Texture3D> DirectionalBounceVolume;
+		Ref<Texture3D> RadianceHistoryVolume;
 		glm::ivec3 WindowMin{ 0 };
 		float VoxelSize = 0.0f;
 	};
@@ -57,6 +60,7 @@ namespace Odysseus
 		glm::ivec4 ScrollOffset;
 		glm::ivec4 Resolution;
 		glm::vec4 VoxelSize;
+		glm::vec4 TemporalSettings; // x = history valid, y = history weight
 	};
 	struct PhaosRadianceInjectData // std140, binding = 10
 	{
@@ -76,6 +80,8 @@ namespace Odysseus
 	static Ref<Shader> s_VoxelizeShader;
 	static Ref<Shader> s_RadianceInjectShader;
 	static Ref<Shader> s_RadianceBounceShader;
+	static Ref<Shader> s_RadianceTemporalShader;
+	static bool s_RadianceHistoryValid = false;
 	static Ref<UniformBuffer> s_VoxelizeUBO;
 	static Ref<UniformBuffer> s_PhaosUBO;
 	static Ref<UniformBuffer> s_RadianceBounceUBO;
@@ -300,6 +306,7 @@ namespace Odysseus
 
 		s_RadianceInjectShader = Shader::Create("assets/shaders/phaosRadianceInject.glsl");
 		s_RadianceBounceShader = Shader::Create("assets/shaders/phaosRadianceBounce.glsl");
+		s_RadianceTemporalShader = Shader::Create("assets/shaders/phaosRadianceTemporal.glsl");
 		s_RadianceBounceUBO = UniformBuffer::Create(sizeof(PhaosBounceData), 11, BufferUsageType::DYNAMIC_DRAW);
 		s_RadianceInjectUBO = UniformBuffer::Create(sizeof(PhaosRadianceInjectData), 10, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
@@ -313,7 +320,11 @@ namespace Odysseus
 			level.RadianceVolume = Texture3D::Create(spec);
 			level.BounceVolume = Texture3D::Create(spec);
 			level.FinalRadianceVolume = level.RadianceVolume;
+			level.DirectionalVolume = Texture3D::Create(spec);
+			level.DirectionalBounceVolume = Texture3D::Create(spec);
+			level.RadianceHistoryVolume = Texture3D::Create(spec);
 		}
+		s_RadianceHistoryValid = false;
 		s_RadianceResourcesInitialized = true;
 	}
 
@@ -325,9 +336,14 @@ namespace Odysseus
 			level.RadianceVolume = nullptr;
 			level.BounceVolume = nullptr;
 			level.FinalRadianceVolume = nullptr;
+			level.DirectionalVolume = nullptr;
+			level.DirectionalBounceVolume = nullptr;
+			level.RadianceHistoryVolume = nullptr;
 		}
 		s_RadianceInjectShader = nullptr;
 		s_RadianceBounceShader = nullptr;
+		s_RadianceTemporalShader = nullptr;
+		s_RadianceHistoryValid = false;
 		s_RadianceBounceUBO = nullptr;
 		s_RadianceInjectUBO = nullptr;
 		s_PhaosUBO = nullptr;
@@ -385,6 +401,7 @@ namespace Odysseus
 			const glm::ivec3 delta = newWindowMin - oldWindowMin;
 			if (delta == glm::ivec3(0))
 				continue;
+			s_RadianceHistoryValid = false;
 
 			if (glm::any(glm::greaterThanEqual(glm::abs(delta), glm::ivec3(int(Resolution)))))
 			{
@@ -485,6 +502,7 @@ namespace Odysseus
 
 		if (hasDirtyWork)
 		{
+			s_RadianceHistoryValid = false;
 			ODC_PROFILE_SCOPE("PhaosGI Incremental Scene Update");
 			for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
 			{
@@ -586,6 +604,8 @@ namespace Odysseus
 		PhaosLevel& level = s_Levels[levelIndex];
 		level.RadianceVolume->Clear();
 		level.BounceVolume->Clear();
+		level.DirectionalVolume->Clear();
+		level.DirectionalBounceVolume->Clear();
 		level.FinalRadianceVolume = level.RadianceVolume;
 
 		PhaosRadianceInjectData data{};
@@ -598,6 +618,7 @@ namespace Odysseus
 		level.Volume->Bind(0);
 		level.NormalVolume->Bind(1);
 		level.RadianceVolume->BindImage(0, false, true);
+		level.DirectionalVolume->BindImage(1, false, true);
 		RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 		}
@@ -609,6 +630,8 @@ namespace Odysseus
 		ODC_PROFILE_SCOPE("PhaosGI Indirect Radiance Bounces");
 		if (bounceCount == 0)
 			return;
+		// Bound the cost and energy accumulation of the diffuse bounce solver.
+		bounceCount = std::min(bounceCount, 4u);
 
 		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
 		{
@@ -618,10 +641,13 @@ namespace Odysseus
 		data.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
 		data.Resolution = glm::ivec4(int(Resolution));
 		data.VoxelSize = glm::vec4(level.VoxelSize);
+		data.TemporalSettings = glm::vec4(s_RadianceHistoryValid ? 1.0f : 0.0f, 0.65f, 0.0f, 0.0f);
 		s_RadianceBounceUBO->SetData(0, sizeof(data), &data);
 
 		Ref<Texture3D> source = level.RadianceVolume;
 		Ref<Texture3D> destination = level.BounceVolume;
+		Ref<Texture3D> directionalSource = level.DirectionalVolume;
+		Ref<Texture3D> directionalDestination = level.DirectionalBounceVolume;
 		s_RadianceBounceShader->Bind();
 		level.Volume->Bind(0);
 		level.NormalVolume->Bind(1);
@@ -630,13 +656,29 @@ namespace Odysseus
 		{
 			source->Bind(2);
 			destination->BindImage(0, false, true);
+			directionalSource->Bind(3);
+			directionalDestination->BindImage(1, false, true);
 			RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
 			RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 			std::swap(source, destination);
+			std::swap(directionalSource, directionalDestination);
 		}
 
-		level.FinalRadianceVolume = source;
+		// Temporal accumulation doubles as a persistent radiance cache. The
+        // history is reset when geometry or clipmap windows change.
+        s_RadianceTemporalShader->Bind();
+        level.Volume->Bind(0);
+        level.NormalVolume->Bind(1);
+        source->Bind(2);
+        level.RadianceHistoryVolume->BindImage(0, false, true);
+        RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
+        RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+
+        level.FinalRadianceVolume = level.RadianceHistoryVolume;
+        level.DirectionalVolume = directionalSource;
+		level.DirectionalBounceVolume = directionalDestination;
 		}
+		s_RadianceHistoryValid = true;
 	}
 
 	void PhaosGI::DrawPhaos(float intensity, bool enabled)
@@ -660,6 +702,7 @@ namespace Odysseus
 		{
 			const PhaosLevel& level = s_Levels[levelIndex];
 			(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31 + levelIndex);
+			level.DirectionalVolume->Bind(36 + levelIndex);
 		}
 	}
 

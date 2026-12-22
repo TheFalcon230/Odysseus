@@ -14,7 +14,9 @@ layout(std140, binding = 11) uniform PhaosBounceData
 layout(binding = 0) uniform usampler3D u_AlbedoVoxels;
 layout(binding = 1) uniform usampler3D u_NormalVoxels;
 layout(binding = 2) uniform sampler3D u_SourceRadiance;
+layout(binding = 3) uniform sampler3D u_SourceDirectionalRadiance;
 layout(rgba16f, binding = 0) writeonly uniform image3D u_DestinationRadiance;
+layout(rgba16f, binding = 1) writeonly uniform image3D u_DestinationDirectionalRadiance;
 
 ivec3 WrapCoord(ivec3 coord)
 {
@@ -35,6 +37,7 @@ void main()
     if (albedo.a <= 0.0)
     {
         imageStore(u_DestinationRadiance, store, vec4(0.0));
+        imageStore(u_DestinationDirectionalRadiance, store, vec4(0.0));
         return;
     }
 
@@ -46,6 +49,7 @@ void main()
     );
 
     vec3 incoming = vec3(0.0);
+    vec3 incomingDirectional = vec3(0.0);
     for (int i = 0; i < 6; ++i)
     {
         ivec3 neighborCoord = coord + directions[i];
@@ -61,12 +65,18 @@ void main()
         vec3 towardSource = normalize(vec3(directions[i]));
         float receiverCosine = max(dot(normal, towardSource), 0.0);
         float emitterCosine = max(dot(sourceNormal, -towardSource), 0.0);
-        incoming += source.rgb * receiverCosine * emitterCosine;
+        float transfer = receiverCosine * emitterCosine;
+        incoming += source.rgb * transfer;
+        incomingDirectional += texelFetch(u_SourceDirectionalRadiance, neighborStore, 0).rgb * transfer;
     }
 
     // Diffuse Lambertian bounce. The conservative scale keeps repeated
     // iterations stable while allowing colour bleeding to spread.
     vec4 previousRadiance = texelFetch(u_SourceRadiance, store, 0);
-    vec3 bouncedRadiance = albedo.rgb * incoming * (0.35 / 3.14159265359);
-    imageStore(u_DestinationRadiance, store, vec4(previousRadiance.rgb + bouncedRadiance, 1.0));
+    vec3 bouncedRadiance = min(albedo.rgb * incoming * (0.25 / 3.14159265359), vec3(16.0));
+    vec3 previousDirectional = texelFetch(u_SourceDirectionalRadiance, store, 0).rgb;
+    vec3 bouncedDirectional = clamp(albedo.rgb * incomingDirectional * (0.25 / 3.14159265359), vec3(-16.0), vec3(16.0));
+    imageStore(u_DestinationRadiance, store, vec4(min(previousRadiance.rgb + bouncedRadiance, vec3(64.0)), 1.0));
+    imageStore(u_DestinationDirectionalRadiance, store,
+        vec4(clamp(previousDirectional + bouncedDirectional, vec3(-64.0), vec3(64.0)), length(previousDirectional + bouncedDirectional)));
 }

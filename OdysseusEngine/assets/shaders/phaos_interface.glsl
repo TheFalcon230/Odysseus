@@ -2,6 +2,7 @@
 // Renderer materials call only these functions. The current backend's voxel
 // clipmap sampling implementation is isolated in this shader module.
 layout (binding = 31) uniform sampler3D u_PhaosRadiance[5];
+layout (binding = 36) uniform sampler3D u_PhaosDirectionalRadiance[5];
 
 layout(std140, binding = 8) uniform PhaosBuffer
 {
@@ -10,7 +11,7 @@ layout(std140, binding = 8) uniform PhaosBuffer
 	ivec4 u_PhaosCascadeScrollOffset[5];
 };
 
-bool SamplePhaosCascade(vec3 worldPosition, int cascadeIndex, out vec4 voxel, out float voxelSize)
+bool SamplePhaosCascade(vec3 worldPosition, int cascadeIndex, out vec4 voxel, out vec4 directionalVoxel, out float voxelSize)
 {
 	ivec3 res = ivec3(max(int(u_PhaosSettings.z + 0.5f), 1));
 	vec4 centerExtent = u_PhaosCascadeCenterAndExtent[cascadeIndex];
@@ -22,6 +23,7 @@ bool SamplePhaosCascade(vec3 worldPosition, int cascadeIndex, out vec4 voxel, ou
 	ivec3 windowCoord = clamp(ivec3(floor(uvw * vec3(res))), ivec3(0), res - 1);
 	ivec3 store = (windowCoord + u_PhaosCascadeScrollOffset[cascadeIndex].xyz) % res;
 	voxel = texelFetch(u_PhaosRadiance[cascadeIndex], store, 0);
+	directionalVoxel = texelFetch(u_PhaosDirectionalRadiance[cascadeIndex], store, 0);
 	return true;
 }
 
@@ -41,19 +43,21 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
 
 		vec4 fineVoxel = vec4(0.0f);
 		vec4 coarseVoxel = vec4(0.0f);
+		vec4 fineDirectional = vec4(0.0f);
+		vec4 coarseDirectional = vec4(0.0f);
 		float fineVoxelSize = baseVoxelSize * exp2(float(fineCascade));
 		float coarseVoxelSize = baseVoxelSize * exp2(float(coarseCascade));
-		bool hasFine = SamplePhaosCascade(worldPosition, fineCascade, fineVoxel, fineVoxelSize);
+		bool hasFine = SamplePhaosCascade(worldPosition, fineCascade, fineVoxel, fineDirectional, fineVoxelSize);
 		bool hasCoarse = coarseCascade == fineCascade
 			? hasFine
-			: SamplePhaosCascade(worldPosition, coarseCascade, coarseVoxel, coarseVoxelSize);
+			: SamplePhaosCascade(worldPosition, coarseCascade, coarseVoxel, coarseDirectional, coarseVoxelSize);
 
 		if (!hasFine && !hasCoarse)
 		{
 			bool found = false;
 			for (int cascade = coarseCascade + 1; cascade < 5; ++cascade)
 			{
-				if (SamplePhaosCascade(worldPosition, cascade, fineVoxel, fineVoxelSize))
+				if (SamplePhaosCascade(worldPosition, cascade, fineVoxel, fineDirectional, fineVoxelSize))
 				{
 					found = true;
 					break;
@@ -62,6 +66,7 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
 			if (!found)
 				break;
 			coarseVoxel = fineVoxel;
+			coarseDirectional = fineDirectional;
 			coarseVoxelSize = fineVoxelSize;
 			hasFine = true;
 			hasCoarse = true;
@@ -70,6 +75,8 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
 
 		vec4 voxel = hasFine && hasCoarse ? mix(fineVoxel, coarseVoxel, cascadeBlend)
 			: (hasFine ? fineVoxel : coarseVoxel);
+		vec4 directionalVoxel = hasFine && hasCoarse ? mix(fineDirectional, coarseDirectional, cascadeBlend)
+			: (hasFine ? fineDirectional : coarseDirectional);
 		float voxelSize = hasFine && hasCoarse ? mix(fineVoxelSize, coarseVoxelSize, cascadeBlend)
 			: (hasFine ? fineVoxelSize : coarseVoxelSize);
 		if (voxel.a > 0.0f)
@@ -78,7 +85,10 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
 			float lodWeight = clamp(voxelSize / max(coneRadius, voxelSize), 0.15f, 1.0f);
 			float opacity = clamp(voxel.a * 0.5f * lodWeight, 0.0f, 0.95f);
 			transmittance *= 1.0f - opacity;
-			radiance += (previousTransmittance - transmittance) * voxel.rgb * lodWeight;
+			float directionalAlignment = directionalVoxel.a > 0.0001f
+				? max(dot(normalize(directionalVoxel.rgb), -direction), 0.0f) : 1.0f;
+			float directionalWeight = mix(0.5f, 1.0f, directionalAlignment);
+			radiance += (previousTransmittance - transmittance) * voxel.rgb * lodWeight * directionalWeight;
 		}
 		distanceAlongCone += max(voxelSize * 1.5f, distanceAlongCone * 0.65f);
 	}
