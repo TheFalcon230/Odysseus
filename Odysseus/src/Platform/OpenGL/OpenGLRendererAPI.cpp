@@ -98,4 +98,25 @@ namespace Odysseus
 		glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
 	}
 
+	void OpenGLRendererAPI::DrawIndexedInstanced(const Ref<VertexArray>& vertexArray, uint32_t indexCount, uint32_t instanceCount)
+	{
+		vertexArray->Bind();
+		uint32_t count = indexCount ? indexCount : vertexArray->GetIndexBuffer()->GetCount();
+		glDrawElementsInstanced(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr, instanceCount);
+	}
+
+	void OpenGLRendererAPI::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
+	{
+		glDispatchCompute(x, y, z);
+	}
+
+	void OpenGLRendererAPI::InsertBarrier(uint32_t bits)
+	{
+		GLbitfield gl = 0;
+		if (bits & Barrier_ShaderImageAccess) gl |= GL_SHADER_IMAGE_ACCESS_BARRIER_BIT;
+		if (bits & Barrier_ShaderStorage)     gl |= GL_SHADER_STORAGE_BARRIER_BIT;
+		if (bits & Barrier_Uniform)           gl |= GL_UNIFORM_BARRIER_BIT;
+		if (bits & Barrier_TextureFetch)      gl |= GL_TEXTURE_FETCH_BARRIER_BIT;
+		glMemoryBarrier(gl);
+	}
 }

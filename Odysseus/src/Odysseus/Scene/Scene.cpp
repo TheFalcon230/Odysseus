@@ -449,9 +449,14 @@ namespace Odysseus
 		RenderPointShadowPass(camera.GetFarClip());
 		Renderer2D::EndRenderPass(Renderer2D::RenderPass::Shadow);
 
+		
+
 		// 2. Geometry pass
 		Renderer2D::BeginScene(camera);
 		Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Geometry);
+
+
+		PhaosGI::DrawDebug();
 
 		auto PointLightView = registry.view<TransformComponent, PointLightComponent>();
 		for (auto entity : PointLightView)
@@ -469,14 +474,28 @@ namespace Odysseus
 		}
 
 		auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
+		
+		
+
+		PhaosGI::BeginFrame(camera.GetPosition());
+		for (auto entity : MeshView)
+		{
+			auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
+			PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
+		}
+		PhaosGI::EndFrame();
+
+		PhaosGI::DrawPhaos(5, .3f, true);
+
 		for (auto entity : MeshView)
 		{
 			auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
 			Renderer2D::DrawMesh(transform.Transform(), mesh, (int)entity);
 		}
 
-		// 3. Lighting pass (PBR forward pass in the current renderer)
 		Renderer2D::EndRenderPass(Renderer2D::RenderPass::Geometry);
+
+		// 3. Lighting pass (PBR forward pass in the current renderer)
 		Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Lighting);
 		Renderer2D::EndRenderPass(Renderer2D::RenderPass::Lighting);
 

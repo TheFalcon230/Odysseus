@@ -1,0 +1,206 @@
+#include "odcpch.h"
+#include "PhaosGI.h"
+#include "Texture3D.h"
+#include "RenderCommand.h"
+
+namespace Odysseus
+{
+	struct PhaosDebugData // matches PhaosDebugBuffer (std140)
+	{
+		glm::ivec4 WindowMin, ScrollOffset, Resolution;
+		glm::vec4 VoxelSize, LevelColor;
+	};
+
+	static Ref<VertexArray> s_DebugCubeVA;
+	static Ref<Shader> s_DebugShader;
+	static Ref<UniformBuffer> s_DebugUBO;
+	static int s_DebugLevel = 0; // 0 = off, 1..5 = level to display
+
+	static bool s_DebugEnabled = false;
+
+	uint32_t PhaosGI::Resolution = 128;
+
+	struct PhaosLevel
+	{
+		Ref<Texture3D> Volume;
+		glm::ivec3 WindowMin{ 0 };
+		float VoxelSize = 0.0f;
+	};
+
+	struct PhaosVoxelizeData // must match the std140 block in the shader
+	{
+		glm::mat4  Model;
+		glm::vec4  Albedo;
+		glm::ivec4 WindowMin;
+		glm::ivec4 ScrollOffset;
+		glm::ivec4 Resolution;
+		glm::vec4  VoxelSize;
+		glm::uvec4 TriangleCount;
+	};
+
+	struct PhaosShaderBuffer // std140, binding = 7 (PBR pass)
+	{
+		glm::vec4  CenterAndExtent;
+		glm::vec4  Settings;      // x = intensity, y = enabled (>0.5), z = resolution
+		glm::ivec4 ScrollOffset;  // xyz = toroidal wrap in [0, Resolution)
+	};
+
+	static PhaosLevel s_Levels[PhaosGI::LevelCount];
+	static Ref<Shader> s_VoxelizeShader;
+	static Ref<UniformBuffer> s_VoxelizeUBO;
+	static Ref<UniformBuffer> s_PhaosUBO;
+
+	static glm::ivec3 ComputeWrap(const glm::ivec3& windowMin)
+	{
+		const int r = int(PhaosGI::Resolution);
+		return ((windowMin % r) + r) % r;
+	}
+
+	void PhaosGI::Init()
+	{
+		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
+		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
+		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
+
+		// Create a cube VAO for debugging
+		s_DebugShader = Shader::Create("assets/shaders/phaos_debug.glsl");
+		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 9, BufferUsageType::DYNAMIC_DRAW);
+
+		float cube[] = { -.5f,-.5f,-.5f,  .5f,-.5f,-.5f,  .5f,.5f,-.5f,  -.5f,.5f,-.5f,
+				 -.5f,-.5f, .5f,  .5f,-.5f, .5f,  .5f,.5f, .5f,  -.5f,.5f, .5f };
+		uint32_t idx[] = { 0,2,1, 2,0,3,  4,5,6, 6,7,4,  0,3,7, 7,4,0,
+						   1,5,6, 6,2,1,  0,4,5, 5,1,0,  3,2,6, 6,7,3 };
+		s_DebugCubeVA = VertexArray::Create();
+		auto vb = VertexBuffer::Create(cube, sizeof(cube));
+		vb->SetLayout({ { ShaderDataType::Float3, "a_Position" } });
+		s_DebugCubeVA->AddVertexBuffer(vb);
+		s_DebugCubeVA->SetIndexBuffer(IndexBuffer::Create(idx, 36));
+
+		Texture3DSpecification spec;
+		spec.Width = spec.Height = spec.Depth = Resolution;
+		spec.Format = ImageFormat::R32UI;
+		for (auto& level : s_Levels)
+			level.Volume = Texture3D::Create(spec);
+	}
+
+	void PhaosGI::Shutdown()
+	{
+	}
+
+	void PhaosGI::BeginFrame(const glm::vec3& cameraPosition)
+	{
+		for (uint32_t i = 0; i < LevelCount; ++i)
+		{
+			s_Levels[i].VoxelSize = BaseVoxelSize * float(1u << i);
+			glm::ivec3 center = glm::ivec3(glm::floor(cameraPosition / s_Levels[i].VoxelSize));
+			s_Levels[i].WindowMin = center - glm::ivec3(Resolution / 2); // snapped to the grid
+			s_Levels[i].Volume->Clear(); // naive: rebuild every frame for now
+		}
+	}
+
+	void PhaosGI::VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
+	{
+		if (!mesh.RenderData)
+		{
+			ODC_CORE_WARN("PhaosGI::VoxelizeMesh: MeshRendererComponent has no RenderData, skipping voxelization.");
+			return;
+		}
+		auto& vb = mesh.RenderData->GetVertexBuffers()[0];
+		auto& ib = mesh.RenderData->GetIndexBuffer();
+		const uint32_t triCount = ib->GetCount() / 3;
+
+		s_VoxelizeShader->Bind();
+		vb->BindAsStorage(0);
+		ib->BindAsStorage(1);
+
+		for (uint32_t i = 0; i < LevelCount; ++i)
+		{
+			// TODO: skip the level when the mesh's world AABB doesn't overlap the window
+			const PhaosLevel& level = s_Levels[i];
+			const glm::ivec3 wrap = ComputeWrap(level.WindowMin);
+
+			PhaosVoxelizeData data{};
+			data.Model = transform;
+			data.Albedo = mesh.Color;
+			data.WindowMin = glm::ivec4(level.WindowMin, 0);
+			data.ScrollOffset = glm::ivec4(wrap, 0);
+			data.Resolution = glm::ivec4(int(Resolution));
+			data.VoxelSize = glm::vec4(level.VoxelSize);
+			data.TriangleCount = glm::uvec4(triCount);
+			s_VoxelizeUBO->SetData(0, sizeof(data), &data);
+
+			level.Volume->BindImage(0, true, true);
+			RenderCommand::DispatchCompute((triCount + 63) / 64, 1, 1);
+		}
+	}
+
+	void PhaosGI::DrawPhaos(int activeLevel, float intensity, bool enabled)
+	{
+		const int levelIndex = std::clamp(activeLevel, 0, int(LevelCount) - 1);
+		const PhaosLevel& level = s_Levels[levelIndex];
+		const float extent = 0.5f * float(Resolution) * level.VoxelSize;
+		const glm::vec3 center = (glm::vec3(level.WindowMin) + glm::vec3(0.5f * float(Resolution))) * level.VoxelSize;
+
+		PhaosShaderBuffer gpuData{};
+		gpuData.CenterAndExtent = glm::vec4(center, extent);
+		gpuData.Settings = glm::vec4(intensity, enabled ? 1.0f : 0.0f, float(Resolution), 0.0f);
+		gpuData.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
+
+		s_PhaosUBO->SetData(0, sizeof(gpuData), &gpuData);
+		s_PhaosUBO->Bind(); // if your UniformBuffer supports explicit re-binding
+		level.Volume->Bind(31);
+	}
+
+	void PhaosGI::EndFrame()
+	{
+		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+	}
+
+	void PhaosGI::SetResolution(uint32_t resolution)
+	{
+		Resolution = resolution;
+	}
+
+	uint32_t PhaosGI::GetResolution()
+	{
+		return Resolution;
+	}
+
+	void PhaosGI::SetDebugLevel(int level)
+	{
+		s_DebugLevel = level;
+	}
+
+	int PhaosGI::GetDebugLevel()
+	{
+		return s_DebugLevel;
+	}
+
+	void PhaosGI::DrawDebug()
+	{
+		if (s_DebugLevel <= 0 || !s_DebugEnabled) return;
+		const PhaosLevel& level = s_Levels[s_DebugLevel - 1];
+
+		PhaosDebugData d{};
+		d.WindowMin = glm::ivec4(level.WindowMin, 0);
+		d.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
+		d.Resolution = glm::ivec4(int(Resolution));
+		d.VoxelSize = glm::vec4(level.VoxelSize);
+		d.LevelColor = glm::vec4(float(s_DebugLevel - 1) / 4.0f, 0.5f, 1.0f - float(s_DebugLevel - 1) / 4.0f, 1.0f);
+		s_DebugUBO->SetData(0, sizeof(d), &d);
+
+		s_DebugShader->Bind();
+		level.Volume->Bind(0);
+		RenderCommand::DrawIndexedInstanced(s_DebugCubeVA, 36, Resolution * Resolution * Resolution);
+	}
+
+	void PhaosGI::EnableDebug(bool enable)
+	{
+		s_DebugEnabled = enable;
+	}
+
+	bool PhaosGI::IsDebugEnabled()
+	{
+		return s_DebugEnabled;
+	}
+}

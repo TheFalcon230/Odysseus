@@ -8,6 +8,8 @@
 
 #include "Odysseus/Renderer/UniformBuffer.h"
 
+#include "Odysseus/Renderer/PhaosGI.h"
+
 namespace Odysseus
 {
 	class Framebuffer;

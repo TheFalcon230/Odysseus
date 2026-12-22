@@ -171,6 +171,9 @@
     <ClInclude Include="src\Odysseus\Renderer\GraphicsContext.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
+    <ClInclude Include="src\Odysseus\Renderer\PhaosGI.h">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClInclude>
     <ClInclude Include="src\Odysseus\Renderer\RenderCommand.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
@@ -190,6 +193,9 @@
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
     <ClInclude Include="src\Odysseus\Renderer\Texture.h">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Odysseus\Renderer\Texture3D.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
     <ClInclude Include="src\Odysseus\Renderer\UniformBuffer.h">
@@ -235,6 +241,9 @@
       <Filter>src\Platform\OpenGL</Filter>
     </ClInclude>
     <ClInclude Include="src\Platform\OpenGL\OpenGLTexture.h">
+      <Filter>src\Platform\OpenGL</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Platform\OpenGL\OpenGLTexture3D.h">
       <Filter>src\Platform\OpenGL</Filter>
     </ClInclude>
     <ClInclude Include="src\Platform\OpenGL\OpenGLUniformBuffer.h">
@@ -1562,6 +1571,9 @@
     <ClCompile Include="src\Odysseus\Renderer\Framebuffer.cpp">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
+    <ClCompile Include="src\Odysseus\Renderer\PhaosGI.cpp">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\RenderCommand.cpp">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
@@ -1581,6 +1593,9 @@
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\Texture.cpp">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Odysseus\Renderer\Texture3D.cpp">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\UniformBuffer.cpp">
@@ -1617,6 +1632,9 @@
       <Filter>src\Platform\OpenGL</Filter>
     </ClCompile>
     <ClCompile Include="src\Platform\OpenGL\OpenGLTexture.cpp">
+      <Filter>src\Platform\OpenGL</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Platform\OpenGL\OpenGLTexture3D.cpp">
       <Filter>src\Platform\OpenGL</Filter>
     </ClCompile>
     <ClCompile Include="src\Platform\OpenGL\OpenGLUniformBuffer.cpp">

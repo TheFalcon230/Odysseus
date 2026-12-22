@@ -11,7 +11,9 @@ namespace Odysseus
 		R8,
 		RGB8,
 		RGBA8,
-		RGBA32F
+		RGBA16F,
+		RGBA32F,
+		R32UI
 	};
 
 	struct TextureSpecification

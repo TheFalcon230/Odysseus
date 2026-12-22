@@ -18,6 +18,8 @@ namespace Odysseus
 		virtual const BufferLayout& GetLayout() const override { return m_Layout; }
 		virtual void SetLayout(const BufferLayout& layout) override { m_Layout = layout; }
 
+		virtual void BindAsStorage(uint32_t binding) const override;
+
 	private:
 		uint32_t m_RendererID;
 		BufferLayout m_Layout;
@@ -31,6 +33,8 @@ namespace Odysseus
 
 		virtual void Bind() const;
 		virtual void Unbind() const;
+
+		virtual void BindAsStorage(uint32_t binding) const override;
 
 		virtual uint32_t GetCount() const { return m_Count; }
 

@@ -396,6 +396,8 @@ namespace Odysseus
 		s_Data.ShadowFramebuffer = Framebuffer::Create(shadowFramebufferSpec);
 		BindPBRShaderForRendering();
 
+		PhaosGI::Init();
+
 		s_Data.TextureSlots[0] = s_Data.defaultAlbedoTexture;
 
 		s_Data.SpriteVertexPositions[0] = { -0.5f, -0.5f, 0.0f, 1.0f };
@@ -457,6 +459,8 @@ namespace Odysseus
 		s_PointShadowCubemap = 0;
 		s_DirectionalShadowFramebuffer = 0;
 		s_DirectionalShadowTexture = 0;
+
+		PhaosGI::Shutdown();
 	}
 
 	void Renderer2D::BeginScene(const OrthographicCamera& camera)
@@ -481,6 +485,7 @@ namespace Odysseus
 		s_Data.m_CameraBuffer->Bind();
 		s_Data.m_CameraBuffer->SetData(0, sizeof(Renderer2DData::CameraData), &s_Data.cameraData);
 		s_Data.m_CameraBuffer->Unbind();
+
 
 		StartBatch();
 	}

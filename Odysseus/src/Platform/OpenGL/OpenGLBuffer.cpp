@@ -40,6 +40,11 @@ namespace Odysseus
 		glBufferSubData(GL_ARRAY_BUFFER, 0, size, data);
 	}
 
+	void OpenGLVertexBuffer::BindAsStorage(uint32_t binding) const
+	{
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, m_RendererID);
+	}
+
 	//INDEXBUFFER
 
 
@@ -64,6 +69,11 @@ namespace Odysseus
 	void OpenGLIndexBuffer::Unbind() const
 	{
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+	}
+
+	void OpenGLIndexBuffer::BindAsStorage(uint32_t binding) const
+	{
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, m_RendererID);
 	}
 	
 }

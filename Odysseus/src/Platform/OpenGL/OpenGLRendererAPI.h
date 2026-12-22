@@ -18,7 +18,12 @@ namespace Odysseus
 		virtual void SetDepthWrite(bool enabled) override;
 		virtual void SetBlend(bool enabled) override;
 
+		virtual void DispatchCompute(uint32_t x, uint32_t y, uint32_t z) override;
+		virtual void InsertBarrier(uint32_t bits) override;
+
+
 		virtual void DrawIndexed(const Ref<VertexArray>& vertexArray, uint32_t indexCount = 0) override;
+		virtual void DrawIndexedInstanced(const Ref<VertexArray>& vertexArray, uint32_t indexCount, uint32_t instanceCount) override;
 
 	};
 }

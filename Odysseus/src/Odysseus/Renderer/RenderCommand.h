@@ -46,6 +46,19 @@ namespace Odysseus
 		{
 			s_RendererAPI->SetViewport(x, y, width, height);
 		}
+
+		ODYSSEUS_API inline static void DispatchCompute(uint32_t x, uint32_t y, uint32_t z) 
+		{
+			s_RendererAPI->DispatchCompute(x, y, z); 
+		}
+		ODYSSEUS_API inline static void InsertBarrier(uint32_t bits) 
+		{ 
+			s_RendererAPI->InsertBarrier(bits); 
+		}
+		ODYSSEUS_API inline static void DrawIndexedInstanced(const Ref<VertexArray>& va, uint32_t indexCount, uint32_t instanceCount)
+		{
+			s_RendererAPI->DrawIndexedInstanced(va, indexCount, instanceCount);
+		}
 	private:
 		static RendererAPI* s_RendererAPI;
 

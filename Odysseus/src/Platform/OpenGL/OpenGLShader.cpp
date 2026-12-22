@@ -23,6 +23,7 @@ namespace Odysseus
 				return GL_VERTEX_SHADER;
 			if (type == "fragment" || type == "pixel")
 				return GL_FRAGMENT_SHADER;
+			if (type == "compute") return GL_COMPUTE_SHADER;
 
 			ODC_CORE_ASSERT(false, "Unknown shader type!");
 			return 0;
@@ -34,6 +35,8 @@ namespace Odysseus
 			{
 			case GL_VERTEX_SHADER:   return shaderc_glsl_vertex_shader;
 			case GL_FRAGMENT_SHADER: return shaderc_glsl_fragment_shader;
+			case GL_COMPUTE_SHADER: return shaderc_glsl_compute_shader;
+
 			}
 			ODC_CORE_ASSERT(false);
 			return (shaderc_shader_kind)0;
@@ -45,6 +48,8 @@ namespace Odysseus
 			{
 			case GL_VERTEX_SHADER:   return "GL_VERTEX_SHADER";
 			case GL_FRAGMENT_SHADER: return "GL_FRAGMENT_SHADER";
+			case GL_COMPUTE_SHADER: return "GL_COMPUTE_SHADER";
+
 			}
 			ODC_CORE_ASSERT(false);
 			return nullptr;
@@ -69,6 +74,9 @@ namespace Odysseus
 			{
 			case GL_VERTEX_SHADER:    return ".cached_opengl.vert";
 			case GL_FRAGMENT_SHADER:  return ".cached_opengl.frag";
+			case GL_COMPUTE_SHADER: return ".cached_opengl.comp";
+
+
 			}
 			ODC_CORE_ASSERT(false);
 			return "";
@@ -80,21 +88,13 @@ namespace Odysseus
 			{
 			case GL_VERTEX_SHADER:    return ".cached_vulkan.vert";
 			case GL_FRAGMENT_SHADER:  return ".cached_vulkan.frag";
+			case GL_COMPUTE_SHADER: return ".cached_vulkan.comp";
 			}
 			ODC_CORE_ASSERT(false);
 			return "";
 		}
 
 
-	}
-
-	static GLenum ShaderTypeFromString(const std::string& type)
-	{
-		if (type == "vertex") return GL_VERTEX_SHADER;
-		else if (type == "fragment" || type == "pixel") return GL_FRAGMENT_SHADER;
-
-		ODC_CORE_ASSERT(false, type);
-		return 0;
 	}
 
 	OpenGLShader::OpenGLShader(const std::string& name, const std::string& vertexSrc, const std::string& fragmentSrc)
@@ -400,7 +400,7 @@ namespace Odysseus
 				m_OpenGLSourceCode[stage] = glslCompiler.compile();
 				auto& source = m_OpenGLSourceCode[stage];
 
-				shaderc::SpvCompilationResult module = compiler.CompileGlslToSpv(source, Utils::GLShaderStageToShaderC(stage), m_FilePath.c_str());
+				shaderc::SpvCompilationResult module = compiler.CompileGlslToSpv(source, Utils::GLShaderStageToShaderC(stage), m_FilePath.c_str(), options);
 				if (module.GetCompilationStatus() != shaderc_compilation_status_success)
 				{
 					ODC_CORE_ERROR(module.GetErrorMessage());

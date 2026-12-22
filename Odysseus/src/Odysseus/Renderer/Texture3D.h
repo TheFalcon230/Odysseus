@@ -1,0 +1,49 @@
+#pragma once
+
+#include <string>
+#include "Odysseus/Core/Core.h"
+#include "Odysseus/Renderer/Texture.h" // ImageFormat
+
+namespace Odysseus
+{
+	struct Texture3DSpecification
+	{
+		uint32_t Width = 1;
+		uint32_t Height = 1;
+		uint32_t Depth = 1;
+		ImageFormat Format = ImageFormat::RGBA8;
+		uint32_t MipLevels = 1;  // 1 = no mip chain
+		bool Linear = true;      // Forced to nearest for integer formats (R32UI)
+		bool Repeat = true;      // GL_REPEAT (toroidal scrolling) vs GL_CLAMP_TO_EDGE
+	};
+
+	class ODYSSEUS_API Texture3D
+	{
+	public:
+		virtual ~Texture3D() = default;
+
+		virtual const Texture3DSpecification& GetSpecification() const = 0;
+
+		virtual uint32_t GetWidth() const = 0;
+		virtual uint32_t GetHeight() const = 0;
+		virtual uint32_t GetDepth() const = 0;
+		virtual uint32_t GetRendererID() const = 0;
+
+		/// <summary>Bind as a sampled texture (sampler3D) on a texture unit.</summary>
+		virtual void Bind(uint32_t slot = 0) const = 0;
+
+		/// <summary>
+		/// Bind as an image for imageLoad/imageStore/imageAtomic* (the whole volume is bound, layered).
+		/// Atomics require read AND write.
+		/// </summary>
+		virtual void BindImage(uint32_t unit, bool read, bool write, uint32_t mipLevel = 0) const = 0;
+
+		/// <summary>Clear every mip level to zero.</summary>
+		virtual void Clear() = 0;
+
+		/// <summary>Rebuild the mip chain from level 0 (no-op for integer formats).</summary>
+		virtual void GenerateMips() = 0;
+
+		static Ref<Texture3D> Create(const Texture3DSpecification& specification);
+	};
+}

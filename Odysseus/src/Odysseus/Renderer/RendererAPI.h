@@ -12,6 +12,13 @@ namespace Odysseus
 		{
 			None = 0, OpenGL
 		};
+		enum BarrierBits : uint32_t
+		{
+			Barrier_ShaderImageAccess = 1 << 0,
+			Barrier_ShaderStorage = 1 << 1,
+			Barrier_Uniform = 1 << 2,
+			Barrier_TextureFetch = 1 << 3,
+		};
 	public:
 		virtual void Init() = 0;
 		virtual void SetViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height) = 0;
@@ -21,6 +28,9 @@ namespace Odysseus
 		virtual void SetDepthTest(bool enabled) = 0;
 		virtual void SetDepthWrite(bool enabled) = 0;
 		virtual void SetBlend(bool enabled) = 0;
+		virtual void DispatchCompute(uint32_t x, uint32_t y, uint32_t z) = 0;
+		virtual void DrawIndexedInstanced(const Ref<VertexArray>& vertexArray, uint32_t indexCount, uint32_t instanceCount) = 0;
+		virtual void InsertBarrier(uint32_t bits) = 0;
 
 		virtual void DrawIndexed(const Ref<VertexArray>& vertexArray, uint32_t indexCount = 0) = 0;
 
