@@ -77,11 +77,11 @@ namespace Odysseus
 		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
 		s_LightVoxelizeUBO = UniformBuffer::Create(sizeof(PhaosLightVoxelizeData), 8, BufferUsageType::DYNAMIC_DRAW);
-		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 9, BufferUsageType::DYNAMIC_DRAW);
+		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
 
 		// Create a cube VAO for debugging
 		s_DebugShader = Shader::Create("assets/shaders/phaos_debug.glsl");
-		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 10, BufferUsageType::DYNAMIC_DRAW);
+		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 9, BufferUsageType::DYNAMIC_DRAW);
 
 		float cube[] = { -.5f,-.5f,-.5f,  .5f,-.5f,-.5f,  .5f,.5f,-.5f,  -.5f,.5f,-.5f,
 				 -.5f,-.5f, .5f,  .5f,-.5f, .5f,  .5f,.5f, .5f,  -.5f,.5f, .5f };
