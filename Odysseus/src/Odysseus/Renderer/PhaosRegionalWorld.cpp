@@ -147,6 +147,7 @@ namespace Odysseus
 
 	void PhaosRegionalWorld::MarkDirty(const PhaosBrickCoordinate& coordinate, uint64_t contentRevision)
 	{
+		m_Desired.insert(coordinate);
 		auto found = m_Bricks.find(coordinate);
 		if (found == m_Bricks.end())
 		{
@@ -180,10 +181,13 @@ namespace Odysseus
 		for (auto& pair : m_Bricks)
 		{
 			PhaosRegionalBrick& brick = pair.second;
-			if (m_Desired.find(pair.first) == m_Desired.end()
-				&& brick.Handle.IsValid()
-				&& brick.State != PhaosRegionalBrickState::EvictionPending)
-				brick.State = PhaosRegionalBrickState::EvictionPending;
+			if (m_Desired.find(pair.first) == m_Desired.end())
+			{
+				if (brick.Handle.IsValid() && brick.State != PhaosRegionalBrickState::EvictionPending)
+					brick.State = PhaosRegionalBrickState::EvictionPending;
+				else if (!brick.Handle.IsValid() && brick.State == PhaosRegionalBrickState::Requested)
+					brick.State = PhaosRegionalBrickState::Unloaded;
+			}
 
 			if (brick.State == PhaosRegionalBrickState::Requested
 				|| brick.State == PhaosRegionalBrickState::Dirty
@@ -239,7 +243,8 @@ namespace Odysseus
 	bool PhaosRegionalWorld::CompleteDirtyUpdate(const PhaosBrickCoordinate& coordinate)
 	{
 		auto found = m_Bricks.find(coordinate);
-		if (found == m_Bricks.end() || found->second.State != PhaosRegionalBrickState::Dirty)
+		if (found == m_Bricks.end() || found->second.State != PhaosRegionalBrickState::Dirty
+			|| !m_Pool.IsHandleCurrent(found->second.Handle))
 			return false;
 		found->second.State = PhaosRegionalBrickState::Resident;
 		return true;
