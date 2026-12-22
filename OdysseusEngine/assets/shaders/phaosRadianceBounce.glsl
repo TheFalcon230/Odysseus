@@ -66,6 +66,7 @@ void main()
 
     // Diffuse Lambertian bounce. The conservative scale keeps repeated
     // iterations stable while allowing colour bleeding to spread.
+    vec4 previousRadiance = texelFetch(u_SourceRadiance, store, 0);
     vec3 bouncedRadiance = albedo.rgb * incoming * (0.35 / 3.14159265359);
-    imageStore(u_DestinationRadiance, store, vec4(bouncedRadiance, 1.0));
+    imageStore(u_DestinationRadiance, store, vec4(previousRadiance.rgb + bouncedRadiance, 1.0));
 }
