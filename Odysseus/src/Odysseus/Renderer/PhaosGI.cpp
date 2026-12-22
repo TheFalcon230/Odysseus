@@ -12,7 +12,7 @@ namespace Odysseus
 	struct PhaosDebugData // matches PhaosDebugBuffer (std140)
 	{
 		glm::ivec4 WindowMin, ScrollOffset, Resolution;
-		glm::vec4 VoxelSize, LevelColor;
+		glm::vec4 VoxelSize;
 	};
 
 	static Ref<VertexArray> s_DebugCubeVA;
@@ -44,6 +44,7 @@ namespace Odysseus
 		glm::ivec4 Resolution;
 		glm::vec4  VoxelSize;
 		glm::uvec4 TriangleCount;
+		glm::ivec4 MaterialFlags;
 	};
 	struct PhaosBounceData // std140, binding = 11
 	{
@@ -210,6 +211,10 @@ namespace Odysseus
 			data.Resolution = glm::ivec4(int(Resolution));
 			data.VoxelSize = glm::vec4(level.VoxelSize);
 			data.TriangleCount = glm::uvec4(triCount);
+			data.MaterialFlags = glm::ivec4(mesh.Albedo ? 1 : 0, 0, 0, 0);
+
+			if (mesh.Albedo)
+				mesh.Albedo->Bind(3);
 
 			s_VoxelizeUBO->SetData(0, sizeof(data), &data);
 
@@ -337,7 +342,6 @@ namespace Odysseus
 		d.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
 		d.Resolution = glm::ivec4(int(Resolution));
 		d.VoxelSize = glm::vec4(level.VoxelSize);
-		d.LevelColor = glm::vec4(float(s_DebugLevel - 1) / 4.0f, 0.5f, 1.0f - float(s_DebugLevel - 1) / 4.0f, 1.0f);
 		s_DebugUBO->SetData(0, sizeof(d), &d);
 
 		s_DebugShader->Bind();
