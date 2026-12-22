@@ -171,6 +171,9 @@
     <ClInclude Include="src\Odysseus\Renderer\GraphicsContext.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
+    <ClInclude Include="src\Odysseus\Renderer\Phaos.h">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClInclude>
     <ClInclude Include="src\Odysseus\Renderer\PhaosGI.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
@@ -1570,6 +1573,9 @@
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\Framebuffer.cpp">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Odysseus\Renderer\Phaos.cpp">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\PhaosGI.cpp">
