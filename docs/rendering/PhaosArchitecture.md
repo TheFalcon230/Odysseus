@@ -63,15 +63,15 @@ Debug views may inspect representation-specific data, but they must be isolated 
 
 ## Milestone 1 implementation sequence
 
-**Progress:** Steps 1.1, 1.2, and 1.3 are implemented on `phaos/development`. Scene geometry lifecycle/submission is routed through `PhaosSceneRepresentation`, with `PhaosVoxelRepresentation` adapting the existing voxel clipmaps. Direct radiance injection, indirect propagation, renderer binding, and frame-finalization barriers are routed through `PhaosRadianceSystem`, with `PhaosVoxelRadianceSystem` adapting the current `PhaosGI` implementation. Debug drawing remains a representation-specific diagnostic path. These are transitional adapters: `PhaosGI` still owns both geometry and radiance GPU resources and its initialization is currently triggered by the voxel representation adapter. Independent resource lifetimes and backend-neutral scene contribution data remain future work.
+**Progress:** Steps 1.1–1.5 are implemented on `phaos/development`; Step 1.6 is pending local build and visual validation. The public `Phaos` API is used by scene rendering, renderer lifecycle, and editor diagnostics. Scene geometry and radiance processing have separate contracts and voxel-backed adapters. `PhaosResourceManager` coordinates ordered initialization and reverse-order shutdown; the voxel backend now allocates and releases scene/debug resources separately from radiance resources. Runtime resolution changes rebuild the active resource groups. PBR material code consumes the stable shader functions `IsPhaosEnabled`, `GetPhaosIntensity`, and `EvaluatePhaosIrradiance`; the current voxel clipmap sampler is isolated in `phaos_interface.glsl`, expanded through the shader loader's relative-include support. The existing `PhaosGI` implementation remains the compatibility backend behind the adapters. Scene submission still uses `MeshRendererComponent`, and the actual GPU resource objects remain statically stored inside the legacy backend; those are transitional limitations, not the desired final backend-neutral scene data/resource ownership model.
 
 
 1. Define and introduce the Phaos core API while preserving the existing `PhaosGI` compatibility entry points.
 2. **Implemented:** define `PhaosSceneRepresentation` and adapt the current voxel clipmap implementation behind it.
 3. **Implemented:** introduce a radiance-system contract and route lighting updates/output through its voxel adapter.
-4. Centralize Phaos resource ownership and lifecycle.
-5. Migrate scene and renderer integration to the core API.
-6. Verify that the existing voxel GI output is unchanged before merging the milestone.
+4. **Implemented:** split scene/radiance resource allocation and release; coordinate module lifecycle through `PhaosResourceManager`.
+5. **Implemented:** migrate scene, renderer lifecycle, editor diagnostics, and PBR shader evaluation to the Phaos-facing contracts.
+6. **Pending:** build the engine and compare the existing voxel GI output/debug controls against the pre-refactor baseline before merging the milestone.
 
 ## Out of scope for this first architecture step
 
@@ -82,8 +82,8 @@ Debug views may inspect representation-specific data, but they must be isolated 
 
 ## Acceptance criteria for the core API
 
-- Scene and renderer integration can call Phaos without accessing voxel-specific implementation details.
+- Scene, renderer lifecycle, editor diagnostics, and PBR material code use Phaos-facing APIs rather than calling the voxel backend directly.
 - The current voxel clipmap backend can be used through the core contract.
-- The PBR output remains functionally equivalent to the pre-refactor baseline.
+- The PBR output must remain functionally equivalent to the pre-refactor baseline (requires local visual validation).
 - Existing debug controls continue to work.
 - No new representation is required to complete this milestone.
