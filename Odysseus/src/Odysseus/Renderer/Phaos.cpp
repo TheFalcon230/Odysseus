@@ -26,9 +26,14 @@ namespace Odysseus
 		s_SceneRepresentation.BeginFrame(cameraPosition);
 	}
 
-	void Phaos::SubmitMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
+	void Phaos::SubmitMesh(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh)
 	{
-		s_SceneRepresentation.SubmitMesh(transform, mesh);
+		s_SceneRepresentation.SubmitMesh(objectId, transform, mesh);
+	}
+
+	void Phaos::FinalizeScene()
+	{
+		s_SceneRepresentation.FinalizeScene();
 	}
 
 	void Phaos::UpdateDirectLighting()
