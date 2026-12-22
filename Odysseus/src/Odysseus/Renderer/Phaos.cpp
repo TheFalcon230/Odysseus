@@ -2,27 +2,29 @@
 #include "Odysseus/Renderer/Phaos.h"
 
 #include "Odysseus/Renderer/PhaosGI.h"
+#include "Odysseus/Renderer/PhaosVoxelRepresentation.h"
 
 namespace Odysseus
 {
+	static PhaosVoxelRepresentation s_SceneRepresentation;
 	void Phaos::Init()
 	{
-		PhaosGI::Init();
+		s_SceneRepresentation.Init();
 	}
 
 	void Phaos::Shutdown()
 	{
-		PhaosGI::Shutdown();
+		s_SceneRepresentation.Shutdown();
 	}
 
 	void Phaos::BeginFrame(const glm::vec3& cameraPosition)
 	{
-		PhaosGI::BeginFrame(cameraPosition);
+		s_SceneRepresentation.BeginFrame(cameraPosition);
 	}
 
 	void Phaos::SubmitMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
 	{
-		PhaosGI::VoxelizeMesh(transform, mesh);
+		s_SceneRepresentation.SubmitMesh(transform, mesh);
 	}
 
 	void Phaos::UpdateDirectLighting()
@@ -42,7 +44,7 @@ namespace Odysseus
 
 	void Phaos::EndFrame()
 	{
-		PhaosGI::EndFrame();
+		s_SceneRepresentation.EndFrame();
 	}
 
 	void Phaos::DrawDebug()
