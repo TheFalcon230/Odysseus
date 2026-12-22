@@ -339,6 +339,7 @@ namespace Odysseus
             if (SubmissionIntersectsBrick(submission, key))
                 PhaosGI::VoxelizeRegionalBrick(slot, origin, voxelSize, submission.Transform, submission.Mesh);
         PhaosGI::InjectRegionalBrickLighting(slot, origin, voxelSize);
+        PhaosGI::PropagateRegionalBrickLighting(slot, origin, voxelSize);
     }
 
     static void ProcessRegionalWork()
@@ -881,6 +882,11 @@ namespace Odysseus
 			(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31 + levelIndex);
 			level.DirectionalVolume->Bind(36 + levelIndex);
 		}
+	}
+
+	void PhaosGI::PropagateRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
+	{
+		s_RegionalAtlas.PropagateIndirectLighting(slot, worldOrigin, voxelSize);
 	}
 
 	void PhaosGI::VoxelizeRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize,
