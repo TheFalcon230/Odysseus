@@ -184,6 +184,7 @@ namespace Odysseus
 
 	void PhaosGI::BeginFrame(const glm::vec3& cameraPosition)
 	{
+		if (!s_SceneResourcesInitialized) return;
 		for (uint32_t i = 0; i < LevelCount; ++i)
 		{
 			s_Levels[i].VoxelSize = BaseVoxelSize * float(1u << i);
@@ -237,6 +238,7 @@ namespace Odysseus
 
 	void PhaosGI::VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
 	{
+		if (!s_SceneResourcesInitialized) return;
 		ODC_PROFILE_SCOPE("PhaosGI VoxelizeMesh");
 
 		if (!mesh.RenderData || !mesh.Mesh)
@@ -291,6 +293,7 @@ namespace Odysseus
 
 	void PhaosGI::InjectDirectLighting()
 	{
+		if (!s_SceneResourcesInitialized || !s_RadianceResourcesInitialized) return;
 		ODC_PROFILE_SCOPE("PhaosGI Cascaded Direct Radiance Injection");
 		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
 		{
@@ -316,6 +319,7 @@ namespace Odysseus
 
 	void PhaosGI::PropagateIndirectLighting(uint32_t bounceCount)
 	{
+		if (!s_SceneResourcesInitialized || !s_RadianceResourcesInitialized) return;
 		ODC_PROFILE_SCOPE("PhaosGI Indirect Radiance Bounces");
 		if (bounceCount == 0)
 			return;
@@ -351,6 +355,7 @@ namespace Odysseus
 
 	void PhaosGI::DrawPhaos(float intensity, bool enabled)
 	{
+		if (!s_RadianceResourcesInitialized) return;
 		ODC_PROFILE_SCOPE("PhaosGI DrawPhaos");
 
 		PhaosShaderBuffer gpuData{};
@@ -399,7 +404,7 @@ namespace Odysseus
 
 	void PhaosGI::DrawDebug()
 	{
-		if (s_DebugLevel <= 0 || !s_DebugEnabled) return;
+		if (!s_SceneResourcesInitialized || s_DebugLevel <= 0 || !s_DebugEnabled) return;
 		const PhaosLevel& level = s_Levels[s_DebugLevel - 1];
 
 		PhaosDebugData d{};
