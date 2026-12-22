@@ -24,6 +24,7 @@ namespace Odysseus
 		m_Albedo = Texture3D::Create(integerSpec);
 		m_Normals = Texture3D::Create(integerSpec);
 		m_Radiance = Texture3D::Create(radianceSpec);
+		m_Bounce = Texture3D::Create(radianceSpec);
 		m_Directional = Texture3D::Create(radianceSpec);
 
 		if (!IsInitialized())
@@ -33,6 +34,7 @@ namespace Odysseus
 		}
 
 		m_RadianceInjectShader = Shader::Create("assets/shaders/phaosRegionalRadianceInject.glsl");
+		m_RadianceBounceShader = Shader::Create("assets/shaders/phaosRegionalRadianceBounce.glsl");
 		m_BrickUBO = UniformBuffer::Create(sizeof(GpuBrickBuffer), 13, BufferUsageType::DYNAMIC_DRAW);
 		m_DispatchUBO = UniformBuffer::Create(sizeof(DispatchData), 12, BufferUsageType::DYNAMIC_DRAW);
 		m_GpuData = GpuBrickBuffer{};
@@ -46,8 +48,10 @@ namespace Odysseus
 		m_Albedo = nullptr;
 		m_Normals = nullptr;
 		m_Radiance = nullptr;
+		m_Bounce = nullptr;
 		m_Directional = nullptr;
 		m_RadianceInjectShader = nullptr;
+		m_RadianceBounceShader = nullptr;
 		m_BrickUBO = nullptr;
 		m_DispatchUBO = nullptr;
 		m_GpuData = GpuBrickBuffer{};
@@ -104,12 +108,34 @@ namespace Odysseus
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 	}
 
+
+	void PhaosRegionalAtlas::PropagateIndirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
+	{
+		if (!IsInitialized() || !IsValidSlot(slot) || voxelSize <= 0.0f || !m_RadianceBounceShader)
+			return;
+
+		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
+		m_DispatchData.AtlasOrigin = glm::ivec4(atlasOrigin, 0);
+		m_DispatchData.BrickOriginSize = glm::vec4(worldOrigin, voxelSize);
+		m_DispatchData.BrickSettings = glm::ivec4(int(BrickResolution), 0, 0, 0);
+		m_DispatchUBO->SetData(0, sizeof(m_DispatchData), &m_DispatchData);
+		m_DispatchUBO->Bind();
+		m_RadianceBounceShader->Bind();
+		m_Albedo->Bind(0);
+		m_Normals->Bind(1);
+		m_Radiance->Bind(2);
+		m_Bounce->BindImage(0, false, true);
+		RenderCommand::DispatchCompute(BrickResolution / 4, BrickResolution / 4, BrickResolution / 4);
+		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+	}
+
 	void PhaosRegionalAtlas::BindForSampling() const
 	{
 		if (!IsInitialized() || !m_BrickUBO)
 			return;
 		m_BrickUBO->Bind();
 		m_Radiance->Bind(41);
+		m_Bounce->Bind(43);
 		m_Directional->Bind(42);
 	}
 
@@ -125,6 +151,7 @@ namespace Odysseus
 		m_Albedo->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
 		m_Normals->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
 		m_Radiance->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
+		m_Bounce->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
 		m_Directional->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
 		return true;
 	}
