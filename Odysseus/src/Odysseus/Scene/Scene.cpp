@@ -429,8 +429,9 @@ namespace Odysseus
 			for (auto entity : MeshView)
 			{
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
-				Phaos::SubmitMesh(transform.Transform(), mesh);
+				Phaos::SubmitMesh(static_cast<uint32_t>(entity), transform.Transform(), mesh);
 			}
+			Phaos::FinalizeScene();
 			Phaos::UpdateDirectLighting();
 			Phaos::UpdateIndirectLighting(2);
 			Phaos::EndFrame();
@@ -497,8 +498,9 @@ namespace Odysseus
 			for (auto entity : MeshView)
 			{
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
-				Phaos::SubmitMesh(transform.Transform(), mesh);
+				Phaos::SubmitMesh(static_cast<uint32_t>(entity), transform.Transform(), mesh);
 			}
+			Phaos::FinalizeScene();
 			Phaos::UpdateDirectLighting();
 			Phaos::UpdateIndirectLighting(2);
 			Phaos::EndFrame();
