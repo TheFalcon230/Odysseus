@@ -26,6 +26,9 @@ namespace Odysseus
 		static void InjectDirectLighting();
 		static void PropagateIndirectLighting(uint32_t bounceCount = 2);
 		static void DrawPhaos(float intensity, bool enabled);
+		static bool RegisterRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod);
+		static bool ClearRegionalBrick(uint32_t slot);
+		static void InjectRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
 		static void EndFrame(); // barrier
 
 		static void SetResolution(uint32_t resolution);
