@@ -1,6 +1,7 @@
 #include "odcpch.h"
 #include "PhaosGI.h"
 #include "Texture3D.h"
+#include "PhaosRegionalAtlas.h"
 #include "RenderCommand.h"
 
 #include "Odysseus/Debug/Instrumentor.h"
@@ -77,6 +78,7 @@ namespace Odysseus
 	};
 
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
+	static PhaosRegionalAtlas s_RegionalAtlas;
 	static Ref<Shader> s_VoxelizeShader;
 	static Ref<Shader> s_RadianceInjectShader;
 	static Ref<Shader> s_RadianceBounceShader;
@@ -310,6 +312,7 @@ namespace Odysseus
 		s_RadianceBounceUBO = UniformBuffer::Create(sizeof(PhaosBounceData), 11, BufferUsageType::DYNAMIC_DRAW);
 		s_RadianceInjectUBO = UniformBuffer::Create(sizeof(PhaosRadianceInjectData), 10, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
+		s_RegionalAtlas.Initialize();
 
 		Texture3DSpecification spec;
 		spec.Width = spec.Height = spec.Depth = Resolution;
@@ -347,6 +350,7 @@ namespace Odysseus
 		s_RadianceBounceUBO = nullptr;
 		s_RadianceInjectUBO = nullptr;
 		s_PhaosUBO = nullptr;
+		s_RegionalAtlas.Shutdown();
 		s_RadianceResourcesInitialized = false;
 	}
 
@@ -698,12 +702,29 @@ namespace Odysseus
 		}
 		s_PhaosUBO->SetData(0, sizeof(gpuData), &gpuData);
 		s_PhaosUBO->Bind();
+		s_RegionalAtlas.BindForSampling();
 		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
 		{
 			const PhaosLevel& level = s_Levels[levelIndex];
 			(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31 + levelIndex);
 			level.DirectionalVolume->Bind(36 + levelIndex);
 		}
+	}
+
+	bool PhaosGI::RegisterRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod)
+	{
+		return s_RegionalAtlas.SetBrick(slot, worldOrigin, voxelSize, lod);
+	}
+
+	bool PhaosGI::ClearRegionalBrick(uint32_t slot)
+	{
+		s_RegionalAtlas.RemoveBrick(slot);
+		return s_RegionalAtlas.ClearSlot(slot);
+	}
+
+	void PhaosGI::InjectRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
+	{
+		s_RegionalAtlas.InjectDirectLighting(slot, worldOrigin, voxelSize);
 	}
 
 	void PhaosGI::EndFrame()
