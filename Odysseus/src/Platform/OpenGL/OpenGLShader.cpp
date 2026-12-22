@@ -4,6 +4,7 @@
 #include "Odysseus/Core/Timer.h"
 
 #include <fstream>
+#include <filesystem>
 #include <sstream>
 #include <unordered_set>
 #include <functional>
