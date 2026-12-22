@@ -639,6 +639,7 @@ namespace Odysseus
 		data.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
 		data.Resolution = glm::ivec4(int(Resolution));
 		data.VoxelSize = glm::vec4(level.VoxelSize);
+		data.TemporalSettings = glm::vec4(s_RadianceHistoryValid ? 1.0f : 0.0f, 0.65f, 0.0f, 0.0f);
 		s_RadianceBounceUBO->SetData(0, sizeof(data), &data);
 
 		Ref<Texture3D> source = level.RadianceVolume;
@@ -661,9 +662,20 @@ namespace Odysseus
 			std::swap(directionalSource, directionalDestination);
 		}
 
-		level.FinalRadianceVolume = source;
-		level.DirectionalVolume = directionalSource;
+		// Temporal accumulation doubles as a persistent radiance cache. The
+        // history is reset when geometry or clipmap windows change.
+        s_RadianceTemporalShader->Bind();
+        level.Volume->Bind(0);
+        level.NormalVolume->Bind(1);
+        source->Bind(2);
+        level.RadianceHistoryVolume->BindImage(0, false, true);
+        RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
+        RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+
+        level.FinalRadianceVolume = level.RadianceHistoryVolume;
+        level.DirectionalVolume = directionalSource;
 		}
+		s_RadianceHistoryValid = true;
 	}
 
 	void PhaosGI::DrawPhaos(float intensity, bool enabled)
