@@ -7,6 +7,7 @@ layout (binding = 36) uniform sampler3D u_PhaosDirectionalRadiance[5];
 
 layout(binding = 41) uniform sampler3D u_PhaosRegionalRadiance;
 layout(binding = 42) uniform sampler3D u_PhaosRegionalDirectionalRadiance;
+layout(binding = 43) uniform sampler3D u_PhaosRegionalBounce;
 struct PhaosRegionalBrickEntry { vec4 OriginAndVoxelSize; ivec4 AtlasOriginAndLOD; };
 layout(std140, binding = 13) uniform PhaosRegionalBuffer
 {
@@ -32,6 +33,7 @@ bool SamplePhaosRegional(vec3 worldPosition, out vec4 radiance, out vec4 directi
         vec4 candidate = texelFetch(u_PhaosRegionalRadiance, coord, 0);
         if (candidate.a <= 0.0) continue;
         radiance = candidate;
+        radiance.rgb += texelFetch(u_PhaosRegionalBounce, coord, 0).rgb;
         directional = texelFetch(u_PhaosRegionalDirectionalRadiance, coord, 0);
         voxelSize = size;
         bestSize = size;
