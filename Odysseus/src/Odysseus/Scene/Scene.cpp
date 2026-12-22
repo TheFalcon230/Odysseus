@@ -431,10 +431,10 @@ namespace Odysseus
 				PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
 			}
 			PhaosGI::EndFrame();
-			PhaosGI::InjectDirectLighting(PhaosGI::LevelCount - 1);
-			PhaosGI::PropagateIndirectLighting(PhaosGI::LevelCount - 1, 2);
+			PhaosGI::InjectDirectLighting();
+			PhaosGI::PropagateIndirectLighting(2);
 			// Match the editor path: bind the active clipmap before PBR mesh draws.
-			PhaosGI::DrawPhaos(PhaosGI::LevelCount - 1, .35f, true);
+			PhaosGI::DrawPhaos(.35f, true);
 
 			for (auto entity : MeshView)
 			{
@@ -499,12 +499,10 @@ namespace Odysseus
 				PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
 			}
 			PhaosGI::EndFrame();
-			PhaosGI::InjectDirectLighting(PhaosGI::LevelCount - 1);
-			PhaosGI::PropagateIndirectLighting(PhaosGI::LevelCount - 1, 2);
+			PhaosGI::InjectDirectLighting();
+			PhaosGI::PropagateIndirectLighting(2);
 
-			// The PBR shader currently samples one clipmap level per draw.
-			// Use the coarsest level consistently until multi-level sampling is implemented.
-			PhaosGI::DrawPhaos(PhaosGI::LevelCount - 1, .35f, true);
+			PhaosGI::DrawPhaos(.35f, true);
 
 			for (auto entity : MeshView)
 			{

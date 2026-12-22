@@ -55,9 +55,9 @@ namespace Odysseus
 	};
 	struct PhaosShaderBuffer // std140, binding = 8 (PBR pass)
 	{
-		glm::vec4  CenterAndExtent;
-		glm::vec4  Settings;      // x = intensity, y = enabled (>0.5), z = resolution
-		glm::ivec4 ScrollOffset;  // xyz = toroidal wrap in [0, Resolution)
+		glm::vec4 CenterAndExtent[PhaosGI::LevelCount];
+		glm::vec4 Settings; // x = intensity, y = enabled (>0.5), z = resolution
+		glm::ivec4 ScrollOffset[PhaosGI::LevelCount]
 	};
 
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
@@ -224,10 +224,11 @@ namespace Odysseus
 		}
 	}
 
-	void PhaosGI::InjectDirectLighting(int activeLevel)
+	void PhaosGI::InjectDirectLighting()
 	{
-		ODC_PROFILE_SCOPE("PhaosGI Direct Radiance Injection");
-		const int levelIndex = std::clamp(activeLevel, 0, int(LevelCount) - 1);
+		ODC_PROFILE_SCOPE("PhaosGI Cascaded Direct Radiance Injection");
+		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
+		{
 		PhaosLevel& level = s_Levels[levelIndex];
 		level.RadianceVolume->Clear();
 		level.BounceVolume->Clear();
@@ -253,16 +254,18 @@ namespace Odysseus
 		level.RadianceVolume->BindImage(0, false, true);
 		RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+		}
 	}
 
-
-	void PhaosGI::PropagateIndirectLighting(int activeLevel, uint32_t bounceCount)
+	void PhaosGI::PropagateIndirectLighting(uint32_t bounceCount)
 	{
 		ODC_PROFILE_SCOPE("PhaosGI Indirect Radiance Bounces");
 		if (bounceCount == 0)
 			return;
 
-		PhaosLevel& level = s_Levels[std::clamp(activeLevel, 0, int(LevelCount) - 1)];
+		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
+		{
+		PhaosLevel& level = s_Levels[levelIndex];
 		PhaosBounceData data{};
 		data.WindowMin = glm::ivec4(level.WindowMin, 0);
 		data.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
@@ -286,25 +289,30 @@ namespace Odysseus
 		}
 
 		level.FinalRadianceVolume = source;
+		}
 	}
 
-	void PhaosGI::DrawPhaos(int activeLevel, float intensity, bool enabled)
+	void PhaosGI::DrawPhaos(float intensity, bool enabled)
 	{
 		ODC_PROFILE_SCOPE("PhaosGI DrawPhaos");
 
-		const int levelIndex = std::clamp(activeLevel, 0, int(LevelCount) - 1);
-		const PhaosLevel& level = s_Levels[levelIndex];
-		const float extent = 0.5f * float(Resolution) * level.VoxelSize;
-		const glm::vec3 center = (glm::vec3(level.WindowMin) + glm::vec3(0.5f * float(Resolution))) * level.VoxelSize;
-
 		PhaosShaderBuffer gpuData{};
-		gpuData.CenterAndExtent = glm::vec4(center, extent);
 		gpuData.Settings = glm::vec4(intensity, enabled ? 1.0f : 0.0f, float(Resolution), 0.0f);
-		gpuData.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
-
+		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
+		{
+			const PhaosLevel& level = s_Levels[levelIndex];
+			const float extent = 0.5f * float(Resolution) * level.VoxelSize;
+			const glm::vec3 center = (glm::vec3(level.WindowMin) + glm::vec3(0.5f * float(Resolution))) * level.VoxelSize;
+			gpuData.CenterAndExtent[levelIndex] = glm::vec4(center, extent);
+			gpuData.ScrollOffset[levelIndex] = glm::ivec4(ComputeWrap(level.WindowMin), 0);
+		}
 		s_PhaosUBO->SetData(0, sizeof(gpuData), &gpuData);
-		s_PhaosUBO->Bind(); // if your UniformBuffer supports explicit re-binding
-		(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31);
+		s_PhaosUBO->Bind();
+		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
+		{
+			const PhaosLevel& level = s_Levels[levelIndex];
+			(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31 + levelIndex);
+		}
 	}
 
 	void PhaosGI::EndFrame()
