@@ -124,7 +124,6 @@ namespace Odysseus
 			s_Levels[i].WindowMin = center - glm::ivec3(Resolution / 2); // snapped to the grid
 			s_Levels[i].Volume->Clear(); // Rebuild geometry every frame until incremental updates are implemented.
 			s_Levels[i].NormalVolume->Clear();
-			s_Levels[i].RadianceVolume->Clear();
 		}
 	}
 
@@ -224,6 +223,7 @@ namespace Odysseus
 		ODC_PROFILE_SCOPE("PhaosGI Direct Radiance Injection");
 		const int levelIndex = std::clamp(activeLevel, 0, int(LevelCount) - 1);
 		const PhaosLevel& level = s_Levels[levelIndex];
+		level.RadianceVolume->Clear();
 
 		struct RadianceInjectData
 		{
