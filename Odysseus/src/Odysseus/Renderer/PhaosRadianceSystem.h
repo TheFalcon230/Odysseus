@@ -12,6 +12,9 @@ namespace Odysseus
 	public:
 		virtual ~PhaosRadianceSystem() = default;
 
+		virtual void Init() = 0;
+		virtual void Shutdown() = 0;
+
 		virtual void UpdateDirectLighting() = 0;
 		virtual void UpdateIndirectLighting(uint32_t bounceCount) = 0;
 		virtual void BindForRendering(float intensity, bool enabled) = 0;
