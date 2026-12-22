@@ -21,7 +21,7 @@ namespace Odysseus
 
 		bool Initialize();
 		void Shutdown();
-		bool IsInitialized() const { return m_Albedo && m_Normals && m_Radiance && m_Directional; }
+		bool IsInitialized() const { return m_Albedo && m_Normals && m_Radiance && m_Bounce && m_Directional; }
 
 		bool ClearSlot(uint32_t slot);
 		bool SetBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod);
