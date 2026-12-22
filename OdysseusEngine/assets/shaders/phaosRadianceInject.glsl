@@ -96,5 +96,6 @@ void main()
 
     // Store diffuse outgoing radiance. Albedo remains in its own volume and is
     // applied by the later cone-tracing/integration stage.
+    radiance *= albedoOccupancy.rgb / 3.14159265359;
     imageStore(u_RadianceVoxels, wrapped, vec4(radiance, 1.0));
 }
