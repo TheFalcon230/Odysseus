@@ -262,11 +262,15 @@ namespace Odysseus
         }
 
         const PhaosBrickCoordinate nearCenter = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 4);
+        // Keep a 3x3x3 fine regional volume around the camera. The previous
+        // single-height layer left nearby floors, ceilings and stacked terrain
+        // without resident regional voxels.
+        for (int z = -1; z <= 1; ++z)
         for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
         {
             PhaosBrickCoordinate key = nearCenter;
-            key.X += x; key.Y += y;
+            key.X += x; key.Y += y; key.Z += z;
             const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
             const PhaosWorldPosition center = origin + PhaosWorldPosition(PhaosBrickLayout::BrickSizeMeters(4) * 0.5);
             const PhaosWorldPosition delta = center - s_RegionalCameraPosition;
@@ -285,7 +289,8 @@ namespace Odysseus
         if (key.LOD == 4)
         {
             const PhaosBrickCoordinate center = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 4);
-            return key.Z == center.Z && std::abs(key.X - center.X) <= 1 && std::abs(key.Y - center.Y) <= 1;
+            return std::abs(key.X - center.X) <= 1 && std::abs(key.Y - center.Y) <= 1
+                && std::abs(key.Z - center.Z) <= 1;
         }
         return false;
     }
