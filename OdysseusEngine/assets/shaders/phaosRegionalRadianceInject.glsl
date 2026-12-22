@@ -95,7 +95,6 @@ void main()
     vec3 normal = normalize(unpackSnorm4x8(texelFetch(u_RegionalNormals, atlasCoord, 0).r).xyz);
     float voxelSize = u_BrickOriginSize.w;
     vec3 worldPosition = u_BrickOriginSize.xyz + (vec3(localCoord) + 0.5) * voxelSize;
-    vec3 surfacePosition = worldPosition + normal * (voxelSize * 1.5);
     vec3 radiance = vec3(0.0);
 
     for (int i = 0; i < min(u_LightCounts.x, MAX_LIGHTS); ++i)
