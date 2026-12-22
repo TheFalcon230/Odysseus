@@ -1590,6 +1590,9 @@
     <ClCompile Include="src\Odysseus\Renderer\Framebuffer.cpp">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
+    <ClCompile Include="src\Odysseus\Renderer\PhaosRegionalWorld.cpp">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\Phaos.cpp">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
