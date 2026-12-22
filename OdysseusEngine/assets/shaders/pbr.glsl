@@ -136,7 +136,7 @@ layout (binding = 1) uniform sampler2D u_NormalMap;
 layout (binding = 2) uniform sampler2D u_ORM;
 layout (binding = 3) uniform sampler2DArrayShadow u_ShadowMap;
 layout (binding = 4) uniform samplerCubeArrayShadow u_PointShadowMap;
-layout (binding = 31) uniform usampler3D u_PhaosRadiance;
+layout (binding = 31) uniform sampler3D u_PhaosRadiance;
 
 layout(std140, binding = 8) uniform PhaosBuffer
 {
@@ -341,11 +341,10 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float voxelSize)
 		ivec3 windowCoord = clamp(ivec3(floor(uvw * vec3(res))), ivec3(0), res - 1);
 		ivec3 store = (windowCoord + u_PhaosScrollOffset.xyz) % res;
 
-		uint packed = texelFetch(u_PhaosRadiance, store, 0).r;
-		if (packed != 0u)
+		vec4 voxel = texelFetch(u_PhaosRadiance, store, 0);
+		if (voxel.a > 0.0f)
 		{
 			float prevTransmittance = transmittance;
-			vec4 voxel = unpackUnorm4x8(packed);
 
 			// Approximate cone-aperture attenuation without hardware mip filtering
 			float coneRadius = max(distanceAlongCone * 0.25f, voxelSize);

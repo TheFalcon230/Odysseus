@@ -43,19 +43,7 @@ namespace Odysseus
 		glm::vec4  VoxelSize;
 		glm::uvec4 TriangleCount;
 	};
-
-	struct PhaosLightVoxelizeData // std140, binding = 7 for point light voxels
-	{
-		glm::vec3 Position;     // point light position in world space
-		glm::vec3 Color;        // light color (R,G,B) in linear space
-		float Intensity;        // light intensity/range scale (>1 = farther reach)
-		glm::ivec4 WindowMin;
-		glm::ivec4 ScrollOffset;
-		glm::ivec4 Resolution;
-		glm::vec4  VoxelSize;
-	};
-
-	struct PhaosShaderBuffer // std140, binding = 7 (PBR pass)
+	struct PhaosShaderBuffer // std140, binding = 8 (PBR pass)
 	{
 		glm::vec4  CenterAndExtent;
 		glm::vec4  Settings;      // x = intensity, y = enabled (>0.5), z = resolution
@@ -66,7 +54,6 @@ namespace Odysseus
 	static Ref<Shader> s_VoxelizeShader;
 	static Ref<Shader> s_RadianceInjectShader;
 	static Ref<UniformBuffer> s_VoxelizeUBO;
-	static Ref<UniformBuffer> s_LightVoxelizeUBO;
 	static Ref<UniformBuffer> s_PhaosUBO;
 
 	static glm::ivec3 ComputeWrap(const glm::ivec3& windowMin)
@@ -80,7 +67,6 @@ namespace Odysseus
 		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
 		s_RadianceInjectShader = Shader::Create("assets/shaders/phaosRadianceInject.glsl");
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
-		s_LightVoxelizeUBO = UniformBuffer::Create(sizeof(PhaosLightVoxelizeData), 8, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
 
 		// Create a cube VAO for debugging
@@ -263,7 +249,7 @@ namespace Odysseus
 
 		s_PhaosUBO->SetData(0, sizeof(gpuData), &gpuData);
 		s_PhaosUBO->Bind(); // if your UniformBuffer supports explicit re-binding
-		level.Volume->Bind(31);
+		level.RadianceVolume->Bind(31);
 	}
 
 	void PhaosGI::EndFrame()
