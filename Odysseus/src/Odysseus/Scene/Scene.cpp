@@ -2,6 +2,7 @@
 #include "Scene.h"
 
 #include "Odysseus/Renderer/Renderer2D.h"
+#include "Odysseus/Renderer/Phaos.h"
 #include "Components.h"
 #include "Entity.h"
 
@@ -424,17 +425,17 @@ namespace Odysseus
 
 			auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
 
-			PhaosGI::BeginFrame(mainCameraTransform->Position);
+			Phaos::BeginFrame(mainCameraTransform->Position);
 			for (auto entity : MeshView)
 			{
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
-				PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
+				Phaos::SubmitMesh(transform.Transform(), mesh);
 			}
-			PhaosGI::EndFrame();
-			PhaosGI::InjectDirectLighting();
-			PhaosGI::PropagateIndirectLighting(2);
+			Phaos::EndFrame();
+			Phaos::UpdateDirectLighting();
+			Phaos::UpdateIndirectLighting(2);
 			// Match the editor path: bind the active clipmap before PBR mesh draws.
-			PhaosGI::DrawPhaos(.35f, true);
+			Phaos::BindForRendering(.35f, true);
 
 			for (auto entity : MeshView)
 			{
@@ -492,17 +493,17 @@ namespace Odysseus
 		
 		{
 			ODC_PROFILE_SCOPE("PhaosGI Rendering");
-			PhaosGI::BeginFrame(camera.GetPosition());
+			Phaos::BeginFrame(camera.GetPosition());
 			for (auto entity : MeshView)
 			{
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
-				PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
+				Phaos::SubmitMesh(transform.Transform(), mesh);
 			}
-			PhaosGI::EndFrame();
-			PhaosGI::InjectDirectLighting();
-			PhaosGI::PropagateIndirectLighting(2);
+			Phaos::EndFrame();
+			Phaos::UpdateDirectLighting();
+			Phaos::UpdateIndirectLighting(2);
 
-			PhaosGI::DrawPhaos(.35f, true);
+			Phaos::BindForRendering(.35f, true);
 
 			for (auto entity : MeshView)
 			{
@@ -510,7 +511,7 @@ namespace Odysseus
 				Renderer2D::DrawMesh(transform.Transform(), mesh, (int)entity);
 			}
 
-			PhaosGI::DrawDebug();
+			Phaos::DrawDebug();
 		}
 
 		Renderer2D::EndRenderPass(Renderer2D::RenderPass::Geometry);
