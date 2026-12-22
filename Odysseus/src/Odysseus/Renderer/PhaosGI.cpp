@@ -5,6 +5,7 @@
 
 #include "Odysseus/Debug/Instrumentor.h"
 
+#include <algorithm>
 #include <limits>
 
 namespace Odysseus
