@@ -29,7 +29,9 @@ bool SamplePhaosRegional(vec3 worldPosition, out vec4 radiance, out vec4 directi
         vec3 local = (worldPosition - brick.OriginAndVoxelSize.xyz) / size;
         if (any(lessThan(local, vec3(0.0))) || any(greaterThanEqual(local, vec3(float(resolution))))) continue;
         ivec3 coord = brick.AtlasOriginAndLOD.xyz + ivec3(floor(local));
-        radiance = texelFetch(u_PhaosRegionalRadiance, coord, 0);
+        vec4 candidate = texelFetch(u_PhaosRegionalRadiance, coord, 0);
+        if (candidate.a <= 0.0) continue;
+        radiance = candidate;
         directional = texelFetch(u_PhaosRegionalDirectionalRadiance, coord, 0);
         voxelSize = size;
         bestSize = size;
@@ -65,7 +67,7 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
 	vec3 radiance = vec3(0.0f);
 	float transmittance = 1.0f;
 	float distanceAlongCone = baseVoxelSize * 2.0f;
-	for (int step = 0; step < 12 && transmittance > 0.05f; ++step)
+	for (int step = 0; step < 22 && transmittance > 0.05f; ++step)
 	{
 		vec3 worldPosition = origin + direction * distanceAlongCone;
 		float coneRadius = max(distanceAlongCone * 0.25f, baseVoxelSize);
@@ -88,7 +90,9 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
         vec4 regionalVoxel = vec4(0.0);
         vec4 regionalDirectional = vec4(0.0);
         float regionalVoxelSize = 0.0;
-        bool hasRegional = SamplePhaosRegional(worldPosition, regionalVoxel, regionalDirectional, regionalVoxelSize);
+        bool hasRegional = false;
+        if (coneRadius >= 8.0f || (!hasFine && !hasCoarse))
+            hasRegional = SamplePhaosRegional(worldPosition, regionalVoxel, regionalDirectional, regionalVoxelSize);
         if (!hasFine && !hasCoarse)
         {
             bool found = false;
