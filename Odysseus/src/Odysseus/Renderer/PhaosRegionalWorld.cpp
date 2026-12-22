@@ -201,7 +201,15 @@ namespace Odysseus
 				&& b->State != PhaosRegionalBrickState::EvictionPending) return true;
 			if (b->State == PhaosRegionalBrickState::EvictionPending
 				&& a->State != PhaosRegionalBrickState::EvictionPending) return false;
-			return a->DistanceSquared < b->DistanceSquared;
+			if (a->DistanceSquared != b->DistanceSquared)
+				return a->DistanceSquared < b->DistanceSquared;
+			if (a->Coordinate.LOD != b->Coordinate.LOD)
+				return a->Coordinate.LOD < b->Coordinate.LOD;
+			if (a->Coordinate.X != b->Coordinate.X)
+				return a->Coordinate.X < b->Coordinate.X;
+			if (a->Coordinate.Y != b->Coordinate.Y)
+				return a->Coordinate.Y < b->Coordinate.Y;
+			return a->Coordinate.Z < b->Coordinate.Z;
 		});
 
 		for (PhaosRegionalBrick* brick : candidates)
