@@ -94,6 +94,8 @@ namespace Odysseus
 	static bool s_ClipmapInvalidated = true;
 	static bool s_HasBuiltScene = false;
 
+	static void VoxelizeMeshNow(const glm::mat4& transform, const MeshRendererComponent& mesh);
+
 	static bool HasSubmissionChanged(const PhaosMeshSubmission& cached, const PhaosMeshSubmission& current)
 	{
 		const MeshRendererComponent& a = cached.Mesh;
