@@ -544,7 +544,7 @@ namespace Odysseus
 		vb->BindAsStorage(0);
 		ib->BindAsStorage(1);
 
-		for (uint32_t i = 0; i < LevelCount; ++i)
+		for (uint32_t i = 0; i < PhaosGI::LevelCount; ++i)
 		{
 			if ((levelMask & (1u << i)) == 0)
 				continue;
@@ -561,7 +561,7 @@ namespace Odysseus
 			data.Albedo = mesh.Color;
 			data.WindowMin = glm::ivec4(level.WindowMin, 0);
 			data.ScrollOffset = glm::ivec4(wrap, 0);
-			data.Resolution = glm::ivec4(int(Resolution));
+			data.Resolution = glm::ivec4(int(PhaosGI::Resolution));
 			data.VoxelSize = glm::vec4(level.VoxelSize);
 			data.TriangleCount = glm::uvec4(triCount);
 			data.MaterialFlags = glm::ivec4(mesh.Albedo ? 1 : 0, 0, 0, 0);
