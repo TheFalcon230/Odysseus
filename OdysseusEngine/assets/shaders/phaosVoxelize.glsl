@@ -17,7 +17,8 @@ layout(std140, binding = 7) uniform PhaosVoxelizeData
     uvec4 u_TriangleCount; // x = triangle count
 };
 
-layout(r32ui, binding = 0) uniform uimage3D u_Voxels; // RGBA8 packed, A = occupancy
+layout(r32ui, binding = 0) uniform uimage3D u_Voxels;
+layout(r32ui, binding = 1) uniform uimage3D u_Normals; // RGBA8 packed, A = occupancy
 
 const uint VERTEX_STRIDE = 24u; // floats per MeshVertex (96 bytes); position at offset 0
 
@@ -71,5 +72,6 @@ void main()
 
         ivec3 store = WrapStore(ivec3(x, y, z), u_ScrollOffset.xyz, res);
         imageAtomicMax(u_Voxels, store, packed);
+        imageAtomicMax(u_Normals, store, packSnorm4x8(vec4(n, 1.0)));
     }
 }
