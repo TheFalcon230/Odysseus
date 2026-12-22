@@ -39,6 +39,11 @@ namespace Odysseus
 		m_DispatchUBO = UniformBuffer::Create(sizeof(DispatchData), 12, BufferUsageType::DYNAMIC_DRAW);
 		m_GpuData = GpuBrickBuffer{};
 		m_GpuData.Settings = glm::ivec4(0, BrickResolution, GridX * BrickResolution, GridY * BrickResolution);
+		if (!m_RadianceInjectShader || !m_RadianceBounceShader || !m_BrickUBO || !m_DispatchUBO)
+		{
+			Shutdown();
+			return false;
+		}
 		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
 		return true;
 	}
@@ -70,7 +75,7 @@ namespace Odysseus
 
 	bool PhaosRegionalAtlas::SetBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod)
 	{
-		if (!IsInitialized() || !IsValidSlot(slot) || voxelSize <= 0.0f)
+		if (!IsInitialized() || !m_BrickUBO || !IsValidSlot(slot) || voxelSize <= 0.0f)
 			return false;
 		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
 		m_GpuData.Bricks[slot].OriginAndVoxelSize = glm::vec4(worldOrigin, voxelSize);
@@ -82,7 +87,7 @@ namespace Odysseus
 
 	void PhaosRegionalAtlas::RemoveBrick(uint32_t slot)
 	{
-		if (!IsInitialized() || !IsValidSlot(slot))
+		if (!IsInitialized() || !m_BrickUBO || !IsValidSlot(slot))
 			return;
 		m_GpuData.Bricks[slot] = GpuBrickEntry{};
 		if (static_cast<int>(slot + 1) == m_GpuData.Settings.x)
@@ -97,7 +102,7 @@ namespace Odysseus
 
 	void PhaosRegionalAtlas::InjectDirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
 	{
-		if (!IsInitialized() || !IsValidSlot(slot) || voxelSize <= 0.0f || !m_RadianceInjectShader)
+		if (!IsInitialized() || !m_DispatchUBO || !IsValidSlot(slot) || voxelSize <= 0.0f || !m_RadianceInjectShader)
 			return;
 
 		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
@@ -119,7 +124,7 @@ namespace Odysseus
 
 	void PhaosRegionalAtlas::PropagateIndirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
 	{
-		if (!IsInitialized() || !IsValidSlot(slot) || voxelSize <= 0.0f || !m_RadianceBounceShader)
+		if (!IsInitialized() || !m_DispatchUBO || !IsValidSlot(slot) || voxelSize <= 0.0f || !m_RadianceBounceShader)
 			return;
 
 		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
