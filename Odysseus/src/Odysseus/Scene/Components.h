@@ -76,6 +76,7 @@ namespace Odysseus
 		std::string MeshPath;
 		Ref<Asset::I3DMesh> Mesh;
 		Ref<VertexArray> RenderData;
+		uint64_t RenderDataRevision = 0;
 		Ref<Texture2D> Albedo, NormalMap, ORMMap;
 		glm::vec4 Color = glm::vec4(1.0f);
 		float TilingFactor = 1.0f;
