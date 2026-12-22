@@ -73,12 +73,38 @@ Debug views may inspect representation-specific data, but they must be isolated 
 5. **Implemented:** migrate scene, renderer lifecycle, editor diagnostics, and PBR shader evaluation to the Phaos-facing contracts.
 6. **Pending:** build the engine and compare the existing voxel GI output/debug controls against the pre-refactor baseline before merging the milestone.
 
-## Out of scope for this first architecture step
+## Milestone 2 — Incremental Scene Representation
 
-- Persistent voxel geometry and dirty-region tracking (Milestone 2).
-- Temporal radiance accumulation and advanced visibility (Milestone 3).
-- Large-world brick streaming and distant radiance (Milestone 4).
-- SDF or hardware ray-tracing backends (later milestones).
+**Current implementation progress:** the first persistence layer is implemented on `phaos/development`.
+
+- Scene submissions now carry a stable EnTT object identifier through the Phaos core and scene-representation contract.
+- Submission is separated from scene finalization. The renderer submits the complete current mesh set, then calls `Phaos::FinalizeScene()` before lighting updates.
+- The voxel backend retains a CPU-side snapshot of submitted objects and their transforms/material references.
+- An unchanged scene with unchanged clipmap windows reuses the existing voxel occupancy/albedo and normal volumes. It no longer clears or voxelizes those volumes every frame.
+- Object addition/removal, transform changes, mesh/render-data changes, material parameter or albedo-texture reference changes, and clipmap-window movement invalidate the cache.
+- Invalidation currently uses a conservative full-clipmap rebuild. This guarantees removed or moved geometry does not leave stale voxels, but it is an intermediate step rather than the final dirty-region implementation.
+
+### Remaining Milestone 2 work
+
+1. Track per-object world bounds and map changed objects to affected clipmap regions.
+2. Add partial region clearing/revoxelization instead of rebuilding all five clipmaps.
+3. Handle toroidal clipmap movement by clearing and rebuilding only newly exposed slabs.
+4. Add explicit mesh/material revision notifications so in-place asset or texture content edits invalidate cached voxels.
+5. Separate static and dynamic update scheduling and add profiling counters for cache hits, dirty objects, cleared voxels, and voxelization dispatches.
+6. Validate movement, removal, material edits, camera traversal, scene switching, and resolution changes in the editor.
+
+### Current cache limitations
+
+- The cache snapshots mesh component references and scalar/vector material properties; it cannot detect in-place changes to the contents of an existing mesh or texture object unless its reference or tracked component values change.
+- Any detected scene mutation currently rebuilds every clipmap. This is correct but can still be expensive for scenes with frequent dynamic changes.
+- Clipmap movement currently triggers a full rebuild rather than incremental toroidal slab updates.
+- Radiance volumes are still regenerated each frame; radiance persistence and temporal accumulation belong to later work.
+
+## Later milestones
+
+- Milestone 3: temporal radiance accumulation, advanced visibility, filtering, and radiance stability.
+- Milestone 4: large-world regional brick streaming and distant radiance.
+- Later representation work: SDF or hardware ray-tracing backends.
 
 ## Acceptance criteria for the core API
 
