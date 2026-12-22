@@ -8,6 +8,9 @@ namespace Odysseus
 	class ODYSSEUS_API PhaosVoxelRadianceSystem final : public PhaosRadianceSystem
 	{
 	public:
+		void Init() override;
+		void Shutdown() override;
+
 		void UpdateDirectLighting() override;
 		void UpdateIndirectLighting(uint32_t bounceCount) override;
 		void BindForRendering(float intensity, bool enabled) override;
