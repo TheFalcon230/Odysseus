@@ -229,8 +229,10 @@ namespace Odysseus
 
 	static bool EnsureMeshRenderData(MeshRendererComponent& src, int entityID)
 	{
-		if (src.RenderData)
+		if (src.RenderData && src.Mesh && src.RenderDataRevision == src.Mesh->GetRevision())
 			return true;
+		if (src.RenderData && src.Mesh && src.RenderDataRevision != src.Mesh->GetRevision())
+			src.RenderData = nullptr;
 		if (!src.Mesh)
 			return false;
 
@@ -285,7 +287,13 @@ namespace Odysseus
 		std::vector<uint32_t> indices = meshData.indices;
 		auto indexBuffer = IndexBuffer::Create(indices.data(), static_cast<uint32_t>(indices.size()));
 		src.RenderData->SetIndexBuffer(indexBuffer);
+		src.RenderDataRevision = src.Mesh->GetRevision();
 		return true;
+	}
+
+	bool Renderer2D::PrepareMesh(MeshRendererComponent& src, int entityID)
+	{
+		return EnsureMeshRenderData(src, entityID);
 	}
 
 	bool Renderer2D::SetDirectionalShadowResolution(uint32_t resolution)
