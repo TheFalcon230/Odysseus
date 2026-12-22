@@ -40,6 +40,8 @@ namespace Odysseus
 
 		/// <summary>Clear every mip level to zero.</summary>
 		virtual void Clear() = 0;
+		/// <summary>Clear a bounded region of mip level zero.</summary>
+		virtual void ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth) = 0;
 
 		/// <summary>Rebuild the mip chain from level 0 (no-op for integer formats).</summary>
 		virtual void GenerateMips() = 0;
