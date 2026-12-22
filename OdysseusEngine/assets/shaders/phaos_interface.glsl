@@ -29,12 +29,14 @@ bool SamplePhaosRegional(vec3 worldPosition, out vec4 radiance, out vec4 directi
         if (size <= 0.0 || size >= bestSize) continue;
         vec3 local = (worldPosition - brick.OriginAndVoxelSize.xyz) / size;
         if (any(lessThan(local, vec3(0.0))) || any(greaterThanEqual(local, vec3(float(resolution))))) continue;
-        ivec3 coord = brick.AtlasOriginAndLOD.xyz + ivec3(floor(local));
-        vec4 candidate = texelFetch(u_PhaosRegionalRadiance, coord, 0);
+        vec3 clampedLocal = clamp(local, vec3(0.5), vec3(float(resolution) - 0.5));
+        vec3 atlasUVW = (vec3(brick.AtlasOriginAndLOD.xyz) + clampedLocal)
+            / vec3(textureSize(u_PhaosRegionalRadiance, 0));
+        vec4 candidate = texture(u_PhaosRegionalRadiance, atlasUVW);
         if (candidate.a <= 0.0) continue;
         radiance = candidate;
-        radiance.rgb += texelFetch(u_PhaosRegionalBounce, coord, 0).rgb;
-        directional = texelFetch(u_PhaosRegionalDirectionalRadiance, coord, 0);
+        radiance.rgb += texture(u_PhaosRegionalBounce, atlasUVW).rgb;
+        directional = texture(u_PhaosRegionalDirectionalRadiance, atlasUVW);
         voxelSize = size;
         bestSize = size;
     }
