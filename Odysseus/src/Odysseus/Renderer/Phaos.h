@@ -16,7 +16,8 @@ namespace Odysseus
 		static void Shutdown();
 
 		static void BeginFrame(const glm::vec3& cameraPosition);
-		static void SubmitMesh(const glm::mat4& transform, MeshRendererComponent& mesh);
+		static void SubmitMesh(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh);
+		static void FinalizeScene();
 		static void UpdateDirectLighting();
 		static void UpdateIndirectLighting(uint32_t bounceCount = 2);
 		static void BindForRendering(float intensity, bool enabled);

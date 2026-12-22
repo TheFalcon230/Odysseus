@@ -14,6 +14,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/quaternion.hpp>
 #include <glad/glad.h>
+#include <cstring>
 
 namespace Odysseus
 {
@@ -229,8 +230,17 @@ namespace Odysseus
 
 	static bool EnsureMeshRenderData(MeshRendererComponent& src, int entityID)
 	{
-		if (src.RenderData)
+		const bool renderDataMatches = src.RenderData && src.Mesh
+			&& src.RenderDataRevision == src.Mesh->GetRevision()
+			&& std::memcmp(&src.RenderDataColorSnapshot, &src.Color, sizeof(glm::vec4)) == 0
+			&& src.RenderDataTilingSnapshot == src.TilingFactor
+			&& src.RenderDataRoughnessSnapshot == src.Roughness
+			&& src.RenderDataMetallicSnapshot == src.Metallic
+			&& src.RenderDataAOSnapshot == src.AO;
+		if (renderDataMatches)
 			return true;
+		if (src.RenderData)
+			src.RenderData = nullptr;
 		if (!src.Mesh)
 			return false;
 
@@ -285,7 +295,18 @@ namespace Odysseus
 		std::vector<uint32_t> indices = meshData.indices;
 		auto indexBuffer = IndexBuffer::Create(indices.data(), static_cast<uint32_t>(indices.size()));
 		src.RenderData->SetIndexBuffer(indexBuffer);
+		src.RenderDataRevision = src.Mesh->GetRevision();
+		src.RenderDataColorSnapshot = src.Color;
+		src.RenderDataTilingSnapshot = src.TilingFactor;
+		src.RenderDataRoughnessSnapshot = src.Roughness;
+		src.RenderDataMetallicSnapshot = src.Metallic;
+		src.RenderDataAOSnapshot = src.AO;
 		return true;
+	}
+
+	bool Renderer2D::PrepareMesh(MeshRendererComponent& src, int entityID)
+	{
+		return EnsureMeshRenderData(src, entityID);
 	}
 
 	bool Renderer2D::SetDirectionalShadowResolution(uint32_t resolution)

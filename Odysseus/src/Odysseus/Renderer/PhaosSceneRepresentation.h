@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <glm/glm.hpp>
 #include "Odysseus/Core/Core.h"
 
@@ -18,6 +19,7 @@ namespace Odysseus
 		virtual void Shutdown() = 0;
 
 		virtual void BeginFrame(const glm::vec3& cameraPosition) = 0;
-		virtual void SubmitMesh(const glm::mat4& transform, MeshRendererComponent& mesh) = 0;
+		virtual void SubmitMesh(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh) = 0;
+		virtual void FinalizeScene() = 0;
 	};
 }

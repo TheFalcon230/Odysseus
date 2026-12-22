@@ -39,6 +39,7 @@ namespace Odysseus
 
 		static void DrawSprite(const glm::mat4& transform, SpriteRendererComponent& src, int entityID);
 		static void DrawSprite(const glm::mat4& transform, const Ref<Texture2D>& texture, int entityID = -1);
+		static bool PrepareMesh(MeshRendererComponent& src, int entityID);
 		static void DrawMesh(const glm::mat4& transform, MeshRendererComponent& src, int entityID);
 		static constexpr uint32_t MaxPointLights = 16;
 		static constexpr uint32_t DirectionalShadowCascadeCount = 4;

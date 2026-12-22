@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <array>
@@ -59,6 +60,8 @@ namespace Odysseus
 			virtual MeshFormat GetFormat() const = 0;
 			virtual const MeshData& GetMeshData() const = 0;
 			const LocalBounds& GetLocalBounds() const;
+			uint64_t GetRevision() const { return m_Revision; }
+			void MarkDirty() { ++m_Revision; }
 
 		protected:
 			I3DMesh(const std::string& filePath);
@@ -66,6 +69,7 @@ namespace Odysseus
 
 			std::string m_FilePath;
 			LocalBounds m_LocalBounds;
+			uint64_t m_Revision = 1;
 		};
 
 		class ODYSSEUS_API DXMesh : public I3DMesh

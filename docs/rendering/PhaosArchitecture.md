@@ -14,7 +14,7 @@ The current implementation is a five-level camera-centred voxel clipmap system:
 - Direct radiance is injected into per-level radiance volumes.
 - Indirect radiance is propagated through per-level bounce volumes.
 - The PBR path consumes the resulting radiance volumes.
-- The clipmap geometry and radiance volumes are currently cleared and rebuilt each frame.
+- Clipmap geometry is retained between frames and rebuilt when tracked scene content or clipmap windows change. Radiance volumes are still regenerated each frame.
 
 The existing `PhaosGI` entry points are the compatibility baseline. Existing rendering behaviour should remain available throughout the architecture migration.
 
@@ -63,7 +63,7 @@ Debug views may inspect representation-specific data, but they must be isolated 
 
 ## Milestone 1 implementation sequence
 
-**Progress:** Steps 1.1–1.5 are implemented on `phaos/development`; Step 1.6 is pending local build and visual validation. The public `Phaos` API is used by scene rendering, renderer lifecycle, and editor diagnostics. Scene geometry and radiance processing have separate contracts and voxel-backed adapters. `PhaosResourceManager` coordinates ordered initialization and reverse-order shutdown; the voxel backend now allocates and releases scene/debug resources separately from radiance resources. Runtime resolution changes rebuild the active resource groups and are capped at the current 128³ per-cascade allocation budget. PBR material code consumes the stable shader functions `IsPhaosEnabled`, `GetPhaosIntensity`, and `EvaluatePhaosIrradiance`; the current voxel clipmap sampler is isolated in `phaos_interface.glsl`, expanded through the shader loader's relative-include support. The existing `PhaosGI` implementation remains the compatibility backend behind the adapters. Scene submission still uses `MeshRendererComponent`, and the actual GPU resource objects remain statically stored inside the legacy backend; those are transitional limitations, not the desired final backend-neutral scene data/resource ownership model.
+**Progress:** Milestone 1 is merged into `main`. The user confirmed the engine builds successfully after the follow-up syntax fix. Runtime visual equivalence remains a separate validation item. The public `Phaos` API is used by scene rendering, renderer lifecycle, and editor diagnostics. Scene geometry and radiance processing have separate contracts and voxel-backed adapters. `PhaosResourceManager` coordinates ordered initialization and reverse-order shutdown; the voxel backend now allocates and releases scene/debug resources separately from radiance resources. Runtime resolution changes rebuild the active resource groups and are capped at the current 128³ per-cascade allocation budget. PBR material code consumes the stable shader functions `IsPhaosEnabled`, `GetPhaosIntensity`, and `EvaluatePhaosIrradiance`; the current voxel clipmap sampler is isolated in `phaos_interface.glsl`, expanded through the shader loader's relative-include support. The existing `PhaosGI` implementation remains the compatibility backend behind the adapters. Scene submission still uses `MeshRendererComponent`, and the actual GPU resource objects remain statically stored inside the legacy backend; those are transitional limitations, not the desired final backend-neutral scene data/resource ownership model.
 
 
 1. **Implemented:** define and introduce the Phaos core API while preserving the existing `PhaosGI` compatibility entry points.
@@ -73,12 +73,33 @@ Debug views may inspect representation-specific data, but they must be isolated 
 5. **Implemented:** migrate scene, renderer lifecycle, editor diagnostics, and PBR shader evaluation to the Phaos-facing contracts.
 6. **Pending:** build the engine and compare the existing voxel GI output/debug controls against the pre-refactor baseline before merging the milestone.
 
-## Out of scope for this first architecture step
+## Milestone 2 — Incremental Scene Representation
 
-- Persistent voxel geometry and dirty-region tracking (Milestone 2).
-- Temporal radiance accumulation and advanced visibility (Milestone 3).
-- Large-world brick streaming and distant radiance (Milestone 4).
-- SDF or hardware ray-tracing backends (later milestones).
+**Implementation progress:** Steps 2.1–2.5 are implemented on `phaos/development`; local build and runtime validation are pending.
+
+- **2.1 Persistent scene cache:** stable EnTT object IDs and per-object snapshots are retained between frames. Unchanged scenes do not clear or voxelize the scene volumes again.
+- **2.2 Per-object dirty tracking:** world-space AABBs are stored for every submitted mesh. Additions, removals, transform/material/asset changes dirty the previous and/or current object bounds.
+- **2.3 Partial voxel updates:** `Texture3D::ClearRegion` clears only dirty voxel boxes. After clearing, all current objects intersecting those boxes are revoxelized so overlapping static geometry is restored.
+- **2.4 Toroidal clipmap updates:** absolute voxel coordinates map consistently to physical texture coordinates. Small clipmap shifts retain overlapping data and clear only newly exposed slabs; shifts at least one full resolution rebuild that level.
+- **2.5 Asset revision tracking:** `I3DMesh::MarkDirty()` increments the mesh revision; `Texture::MarkContentDirty()` increments texture content revision, and OpenGL texture `SetData` increments it automatically. Renderer mesh preparation rebuilds GPU vertex/index buffers when the mesh revision changes. Phaos snapshots mesh, albedo, normal and ORM revisions and invalidates affected bounds when any tracked revision changes.
+
+### Dirty-region correctness policy
+
+A dirty object's old and new bounds are cleared. Since a cleared voxel may also contain another object's contribution, Phaos revoxelizes every current object intersecting any dirty region. This preserves overlapping static geometry while avoiding a full clipmap rebuild. Toroidal clear operations split wrapped boxes at texture edges before issuing bounded subresource clears.
+
+### Current boundaries
+
+- Dirty boxes are not yet coalesced; multiple overlapping edits can issue redundant region clears.
+- A mesh or texture edited in place must call its explicit `MarkDirty()` / `MarkContentDirty()` API. Texture `SetData` already marks itself automatically.
+- The mesh revision refreshes the renderer-owned GPU buffers on the next scene submission. Callers that mutate mesh asset contents must increment the asset revision after the edit.
+- Radiance volumes are still regenerated every frame. Persistent radiance and temporal accumulation are Milestone 3 work.
+- Build, shader/runtime and visual validation of partial clears, overlap restoration, and clipmap scrolling remain pending.
+
+## Later milestones
+
+- Milestone 3: temporal radiance accumulation, advanced visibility, filtering, and radiance stability.
+- Milestone 4: large-world regional brick streaming and distant radiance.
+- Later representation work: SDF or hardware ray-tracing backends.
 
 ## Acceptance criteria for the core API
 

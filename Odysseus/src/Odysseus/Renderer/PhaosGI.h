@@ -20,8 +20,9 @@ namespace Odysseus
 		static void InitRadianceResources();
 		static void ShutdownRadianceResources();
 
-		static void BeginFrame(const glm::vec3& cameraPosition); // snap windows, clear volumes
-		static void VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh);
+		static void BeginFrame(const glm::vec3& cameraPosition); // update clipmap windows and begin scene submission
+		static void SubmitMesh(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh);
+		static void FinalizeScene(); // rebuild only when scene content or clipmap windows change
 		static void InjectDirectLighting();
 		static void PropagateIndirectLighting(uint32_t bounceCount = 2);
 		static void DrawPhaos(float intensity, bool enabled);

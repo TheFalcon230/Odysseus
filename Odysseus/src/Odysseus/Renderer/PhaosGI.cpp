@@ -6,7 +6,11 @@
 #include "Odysseus/Debug/Instrumentor.h"
 
 #include <algorithm>
+#include <array>
 #include <limits>
+#include <cstring>
+#include <unordered_map>
+#include <vector>
 
 namespace Odysseus
 {
@@ -79,6 +83,171 @@ namespace Odysseus
 	static bool s_SceneResourcesInitialized = false;
 	static bool s_RadianceResourcesInitialized = false;
 
+	struct PhaosBounds
+	{
+		glm::vec3 Min{ 0.0f };
+		glm::vec3 Max{ 0.0f };
+		bool Valid = false;
+	};
+
+	struct PhaosDirtyRegion
+	{
+		glm::ivec3 Min{ 0 };
+		glm::ivec3 Max{ 0 }; // exclusive
+	};
+
+	struct PhaosMeshSubmission
+	{
+		uint32_t ObjectId = 0;
+		glm::mat4 Transform{ 1.0f };
+		MeshRendererComponent Mesh;
+		PhaosBounds WorldBounds;
+		uint64_t MeshRevision = 0;
+		uint64_t AlbedoRevision = 0;
+		uint64_t NormalRevision = 0;
+		uint64_t ORMRevision = 0;
+	};
+
+	static std::vector<PhaosMeshSubmission> s_FrameSubmissions;
+	static std::unordered_map<uint32_t, PhaosMeshSubmission> s_CachedSubmissions;
+	static std::array<std::vector<PhaosDirtyRegion>, PhaosGI::LevelCount> s_DirtyRegions;
+	static bool s_HasBuiltScene = false;
+
+	static void VoxelizeMeshNow(const glm::mat4& transform, const MeshRendererComponent& mesh, uint32_t levelMask = (1u << PhaosGI::LevelCount) - 1u);
+
+	static PhaosBounds CalculateWorldBounds(const glm::mat4& transform, const Asset::LocalBounds& localBounds)
+	{
+		PhaosBounds bounds;
+		bounds.Min = glm::vec3(std::numeric_limits<float>::max());
+		bounds.Max = glm::vec3(std::numeric_limits<float>::lowest());
+		for (int x = 0; x < 2; ++x)
+		for (int y = 0; y < 2; ++y)
+		for (int z = 0; z < 2; ++z)
+		{
+			const glm::vec3 corner(
+				x ? localBounds.Max.x : localBounds.Min.x,
+				y ? localBounds.Max.y : localBounds.Min.y,
+				z ? localBounds.Max.z : localBounds.Min.z);
+			const glm::vec3 world = glm::vec3(transform * glm::vec4(corner, 1.0f));
+			bounds.Min = glm::min(bounds.Min, world);
+			bounds.Max = glm::max(bounds.Max, world);
+		}
+		bounds.Valid = true;
+		return bounds;
+	}
+
+	static bool Intersects(const PhaosBounds& a, const PhaosBounds& b)
+	{
+		return a.Valid && b.Valid
+			&& a.Min.x <= b.Max.x && a.Max.x >= b.Min.x
+			&& a.Min.y <= b.Max.y && a.Max.y >= b.Min.y
+			&& a.Min.z <= b.Max.z && a.Max.z >= b.Min.z;
+	}
+
+	static PhaosBounds GetLevelWorldBounds(const PhaosLevel& level)
+	{
+		PhaosBounds bounds;
+		bounds.Min = glm::vec3(level.WindowMin) * level.VoxelSize;
+		bounds.Max = (glm::vec3(level.WindowMin) + glm::vec3(float(PhaosGI::Resolution))) * level.VoxelSize;
+		bounds.Valid = true;
+		return bounds;
+	}
+
+	static void AddDirtyRegion(uint32_t levelIndex, const PhaosBounds& worldBounds)
+	{
+		PhaosLevel& level = s_Levels[levelIndex];
+		if (!Intersects(worldBounds, GetLevelWorldBounds(level)))
+			return;
+
+		glm::ivec3 minVoxel = glm::ivec3(glm::floor(worldBounds.Min / level.VoxelSize));
+		glm::ivec3 maxVoxel = glm::ivec3(glm::floor(worldBounds.Max / level.VoxelSize)) + glm::ivec3(1);
+		const glm::ivec3 windowMax = level.WindowMin + glm::ivec3(int(PhaosGI::Resolution));
+		minVoxel = glm::max(minVoxel, level.WindowMin);
+		maxVoxel = glm::min(maxVoxel, windowMax);
+		if (glm::any(glm::greaterThanEqual(minVoxel, maxVoxel)))
+			return;
+
+		// Avoid redundant clears when an existing dirty region already covers this one.
+		for (const PhaosDirtyRegion& existing : s_DirtyRegions[levelIndex])
+		{
+			if (glm::all(glm::lessThanEqual(existing.Min, minVoxel))
+				&& glm::all(glm::greaterThanEqual(existing.Max, maxVoxel)))
+				return;
+		}
+		s_DirtyRegions[levelIndex].push_back({ minVoxel, maxVoxel });
+	}
+
+	static void AddFullLevelDirtyRegion(uint32_t levelIndex)
+	{
+		const glm::ivec3 min = s_Levels[levelIndex].WindowMin;
+		s_DirtyRegions[levelIndex].push_back({ min, min + glm::ivec3(int(PhaosGI::Resolution)) });
+	}
+
+	static bool HasSubmissionChanged(const PhaosMeshSubmission& a, const PhaosMeshSubmission& b)
+	{
+		const MeshRendererComponent& ma = a.Mesh;
+		const MeshRendererComponent& mb = b.Mesh;
+		return std::memcmp(&a.Transform, &b.Transform, sizeof(glm::mat4)) != 0
+			|| ma.Mesh != mb.Mesh || ma.RenderData != mb.RenderData || ma.Albedo != mb.Albedo
+			|| ma.NormalMap != mb.NormalMap || ma.ORMMap != mb.ORMMap || ma.MeshPath != mb.MeshPath
+			|| std::memcmp(&ma.Color, &mb.Color, sizeof(glm::vec4)) != 0
+			|| ma.TilingFactor != mb.TilingFactor || ma.Roughness != mb.Roughness
+			|| ma.Metallic != mb.Metallic || ma.AO != mb.AO
+			|| a.MeshRevision != b.MeshRevision
+			|| a.AlbedoRevision != b.AlbedoRevision
+			|| a.NormalRevision != b.NormalRevision
+			|| a.ORMRevision != b.ORMRevision;
+	}
+
+	static PhaosMeshSubmission MakeSubmission(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh)
+	{
+		PhaosMeshSubmission submission;
+		submission.ObjectId = objectId;
+		submission.Transform = transform;
+		submission.Mesh = mesh;
+		if (mesh.Mesh)
+		{
+			submission.WorldBounds = CalculateWorldBounds(transform, mesh.Mesh->GetLocalBounds());
+			submission.MeshRevision = mesh.Mesh->GetRevision();
+		}
+		if (mesh.Albedo) submission.AlbedoRevision = mesh.Albedo->GetContentRevision();
+		if (mesh.NormalMap) submission.NormalRevision = mesh.NormalMap->GetContentRevision();
+		if (mesh.ORMMap) submission.ORMRevision = mesh.ORMMap->GetContentRevision();
+		return submission;
+	}
+
+	static void ClearWrappedRegion(const Ref<Texture3D>& texture, const PhaosDirtyRegion& region)
+	{
+		const int resolution = int(PhaosGI::Resolution);
+		struct Segment { uint32_t Start, Length; };
+		auto split = [resolution](int start, int length)
+		{
+			std::array<Segment, 2> segments{};
+			const int wrapped = ((start % resolution) + resolution) % resolution;
+			const int firstLength = std::min(length, resolution - wrapped);
+			segments[0] = { static_cast<uint32_t>(wrapped), static_cast<uint32_t>(firstLength) };
+			if (length > firstLength)
+				segments[1] = { 0u, static_cast<uint32_t>(length - firstLength) };
+			return segments;
+		};
+		const auto xs = split(region.Min.x, region.Max.x - region.Min.x);
+		const auto ys = split(region.Min.y, region.Max.y - region.Min.y);
+		const auto zs = split(region.Min.z, region.Max.z - region.Min.z);
+		for (const Segment& z : zs) if (z.Length)
+		for (const Segment& y : ys) if (y.Length)
+		for (const Segment& x : xs) if (x.Length)
+			texture->ClearRegion(x.Start, y.Start, z.Start, x.Length, y.Length, z.Length);
+	}
+
+	static PhaosBounds RegionToWorldBounds(const PhaosDirtyRegion& region, const PhaosLevel& level)
+	{
+		PhaosBounds bounds;
+		bounds.Min = glm::vec3(region.Min) * level.VoxelSize;
+		bounds.Max = glm::vec3(region.Max) * level.VoxelSize;
+		bounds.Valid = true;
+		return bounds;
+	}
+
 	static glm::ivec3 ComputeWrap(const glm::ivec3& windowMin)
 	{
 		const int r = int(PhaosGI::Resolution);
@@ -119,6 +288,10 @@ namespace Odysseus
 			level.NormalVolume = Texture3D::Create(spec);
 		}
 		s_SceneResourcesInitialized = true;
+		s_HasBuiltScene = false;
+		s_CachedSubmissions.clear();
+		s_FrameSubmissions.clear();
+		for (auto& regions : s_DirtyRegions) regions.clear();
 	}
 
 	void PhaosGI::InitRadianceResources()
@@ -175,6 +348,10 @@ namespace Odysseus
 		s_DebugShader = nullptr;
 		s_DebugUBO = nullptr;
 		s_SceneResourcesInitialized = false;
+		s_HasBuiltScene = false;
+		s_CachedSubmissions.clear();
+		s_FrameSubmissions.clear();
+		for (auto& regions : s_DirtyRegions) regions.clear();
 	}
 
 	void PhaosGI::Shutdown()
@@ -186,13 +363,49 @@ namespace Odysseus
 	void PhaosGI::BeginFrame(const glm::vec3& cameraPosition)
 	{
 		if (!s_SceneResourcesInitialized) return;
+		s_FrameSubmissions.clear();
+		for (auto& regions : s_DirtyRegions)
+			regions.clear();
+
 		for (uint32_t i = 0; i < LevelCount; ++i)
 		{
-			s_Levels[i].VoxelSize = BaseVoxelSize * float(1u << i);
-			glm::ivec3 center = glm::ivec3(glm::floor(cameraPosition / s_Levels[i].VoxelSize));
-			s_Levels[i].WindowMin = center - glm::ivec3(Resolution / 2); // snapped to the grid
-			s_Levels[i].Volume->Clear(); // Rebuild geometry every frame until incremental updates are implemented.
-			s_Levels[i].NormalVolume->Clear();
+			PhaosLevel& level = s_Levels[i];
+			level.VoxelSize = BaseVoxelSize * float(1u << i);
+			const glm::ivec3 center = glm::ivec3(glm::floor(cameraPosition / level.VoxelSize));
+			const glm::ivec3 newWindowMin = center - glm::ivec3(int(Resolution / 2));
+			const glm::ivec3 oldWindowMin = level.WindowMin;
+			level.WindowMin = newWindowMin;
+
+			if (!s_HasBuiltScene)
+			{
+				AddFullLevelDirtyRegion(i);
+				continue;
+			}
+
+			const glm::ivec3 delta = newWindowMin - oldWindowMin;
+			if (delta == glm::ivec3(0))
+				continue;
+
+			if (glm::any(glm::greaterThanEqual(glm::abs(delta), glm::ivec3(int(Resolution)))))
+			{
+				AddFullLevelDirtyRegion(i);
+				continue;
+			}
+
+			// Retain the overlapping toroidal data and clear only the newly exposed slabs.
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				const int shift = delta[axis];
+				if (shift == 0) continue;
+				PhaosDirtyRegion slab;
+				slab.Min = newWindowMin;
+				slab.Max = newWindowMin + glm::ivec3(int(Resolution));
+				if (shift > 0)
+					slab.Min[axis] = slab.Max[axis] - shift;
+				else
+					slab.Max[axis] = slab.Min[axis] - shift;
+				s_DirtyRegions[i].push_back(slab);
+			}
 		}
 	}
 
@@ -237,7 +450,77 @@ namespace Odysseus
 			worldMin.z <= volumeMax.z && worldMax.z >= volumeMin.z;
 	}
 
-	void PhaosGI::VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
+	void PhaosGI::SubmitMesh(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh)
+	{
+		if (!s_SceneResourcesInitialized) return;
+		s_FrameSubmissions.emplace_back(MakeSubmission(objectId, transform, mesh));
+	}
+
+	void PhaosGI::FinalizeScene()
+	{
+		if (!s_SceneResourcesInitialized) return;
+
+		// Removed and modified objects dirty their previous bounds; modified and
+		// newly-added objects also dirty their current bounds.
+		for (const auto& [objectId, cached] : s_CachedSubmissions)
+		{
+			auto current = std::find_if(s_FrameSubmissions.begin(), s_FrameSubmissions.end(),
+				[objectId](const PhaosMeshSubmission& item) { return item.ObjectId == objectId; });
+			if (current == s_FrameSubmissions.end() || HasSubmissionChanged(cached, *current))
+				for (uint32_t level = 0; level < LevelCount; ++level)
+					AddDirtyRegion(level, cached.WorldBounds);
+		}
+
+		for (const PhaosMeshSubmission& current : s_FrameSubmissions)
+		{
+			auto cached = s_CachedSubmissions.find(current.ObjectId);
+			if (cached == s_CachedSubmissions.end() || HasSubmissionChanged(cached->second, current))
+				for (uint32_t level = 0; level < LevelCount; ++level)
+					AddDirtyRegion(level, current.WorldBounds);
+		}
+
+		bool hasDirtyWork = false;
+		for (const auto& regions : s_DirtyRegions)
+			hasDirtyWork = hasDirtyWork || !regions.empty();
+
+		if (hasDirtyWork)
+		{
+			ODC_PROFILE_SCOPE("PhaosGI Incremental Scene Update");
+			for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
+			{
+				auto& regions = s_DirtyRegions[levelIndex];
+				if (regions.empty()) continue;
+
+				PhaosLevel& level = s_Levels[levelIndex];
+				std::vector<PhaosBounds> dirtyWorldBounds;
+				dirtyWorldBounds.reserve(regions.size());
+				for (const PhaosDirtyRegion& region : regions)
+				{
+					ClearWrappedRegion(level.Volume, region);
+					ClearWrappedRegion(level.NormalVolume, region);
+					dirtyWorldBounds.emplace_back(RegionToWorldBounds(region, level));
+				}
+
+				// Clearing a region can erase contributions from static objects that
+				// overlap it. Revoxelize every current object intersecting any dirty region.
+				for (const PhaosMeshSubmission& submission : s_FrameSubmissions)
+				{
+					const bool affected = std::any_of(dirtyWorldBounds.begin(), dirtyWorldBounds.end(),
+						[&submission](const PhaosBounds& dirty) { return Intersects(submission.WorldBounds, dirty); });
+					if (affected)
+						VoxelizeMeshNow(submission.Transform, submission.Mesh, 1u << levelIndex);
+				}
+			}
+		}
+
+		s_CachedSubmissions.clear();
+		for (const PhaosMeshSubmission& submission : s_FrameSubmissions)
+			s_CachedSubmissions.emplace(submission.ObjectId, submission);
+
+		s_HasBuiltScene = true;
+	}
+
+	static void VoxelizeMeshNow(const glm::mat4& transform, const MeshRendererComponent& mesh, uint32_t levelMask)
 	{
 		if (!s_SceneResourcesInitialized) return;
 		ODC_PROFILE_SCOPE("PhaosGI VoxelizeMesh");
@@ -263,6 +546,8 @@ namespace Odysseus
 
 		for (uint32_t i = 0; i < LevelCount; ++i)
 		{
+			if ((levelMask & (1u << i)) == 0)
+				continue;
 			const PhaosLevel& level = s_Levels[i];
 
 			// Skip this level if the mesh cannot contribute to its volume.
