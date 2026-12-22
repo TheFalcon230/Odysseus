@@ -75,30 +75,25 @@ Debug views may inspect representation-specific data, but they must be isolated 
 
 ## Milestone 2 — Incremental Scene Representation
 
-**Current implementation progress:** the first persistence layer is implemented on `phaos/development`.
+**Implementation progress:** Steps 2.1–2.5 are implemented on `phaos/development`; local build and runtime validation are pending.
 
-- Scene submissions now carry a stable EnTT object identifier through the Phaos core and scene-representation contract.
-- Submission is separated from scene finalization. The renderer submits the complete current mesh set, then calls `Phaos::FinalizeScene()` before lighting updates.
-- The voxel backend retains a CPU-side snapshot of submitted objects and their transforms/material references.
-- An unchanged scene with unchanged clipmap windows reuses the existing voxel occupancy/albedo and normal volumes. It no longer clears or voxelizes those volumes every frame.
-- Object addition/removal, transform changes, mesh/render-data changes, material parameter or albedo-texture reference changes, and clipmap-window movement invalidate the cache.
-- Invalidation currently uses a conservative full-clipmap rebuild. This guarantees removed or moved geometry does not leave stale voxels, but it is an intermediate step rather than the final dirty-region implementation.
+- **2.1 Persistent scene cache:** stable EnTT object IDs and per-object snapshots are retained between frames. Unchanged scenes do not clear or voxelize the scene volumes again.
+- **2.2 Per-object dirty tracking:** world-space AABBs are stored for every submitted mesh. Additions, removals, transform/material/asset changes dirty the previous and/or current object bounds.
+- **2.3 Partial voxel updates:** `Texture3D::ClearRegion` clears only dirty voxel boxes. After clearing, all current objects intersecting those boxes are revoxelized so overlapping static geometry is restored.
+- **2.4 Toroidal clipmap updates:** absolute voxel coordinates map consistently to physical texture coordinates. Small clipmap shifts retain overlapping data and clear only newly exposed slabs; shifts at least one full resolution rebuild that level.
+- **2.5 Asset revision tracking:** `I3DMesh::MarkDirty()` increments the mesh revision; `Texture::MarkContentDirty()` increments texture content revision, and OpenGL texture `SetData` increments it automatically. Renderer mesh preparation rebuilds GPU vertex/index buffers when the mesh revision changes. Phaos snapshots mesh, albedo, normal and ORM revisions and invalidates affected bounds when any tracked revision changes.
 
-### Remaining Milestone 2 work
+### Dirty-region correctness policy
 
-1. Track per-object world bounds and map changed objects to affected clipmap regions.
-2. Add partial region clearing/revoxelization instead of rebuilding all five clipmaps.
-3. Handle toroidal clipmap movement by clearing and rebuilding only newly exposed slabs.
-4. Add explicit mesh/material revision notifications so in-place asset or texture content edits invalidate cached voxels.
-5. Separate static and dynamic update scheduling and add profiling counters for cache hits, dirty objects, cleared voxels, and voxelization dispatches.
-6. Validate movement, removal, material edits, camera traversal, scene switching, and resolution changes in the editor.
+A dirty object's old and new bounds are cleared. Since a cleared voxel may also contain another object's contribution, Phaos revoxelizes every current object intersecting any dirty region. This preserves overlapping static geometry while avoiding a full clipmap rebuild. Toroidal clear operations split wrapped boxes at texture edges before issuing bounded subresource clears.
 
-### Current cache limitations
+### Current boundaries
 
-- The cache snapshots mesh component references and scalar/vector material properties; it cannot detect in-place changes to the contents of an existing mesh or texture object unless its reference or tracked component values change.
-- Any detected scene mutation currently rebuilds every clipmap. This is correct but can still be expensive for scenes with frequent dynamic changes.
-- Clipmap movement currently triggers a full rebuild rather than incremental toroidal slab updates.
-- Radiance volumes are still regenerated each frame; radiance persistence and temporal accumulation belong to later work.
+- Dirty boxes are not yet coalesced; multiple overlapping edits can issue redundant region clears.
+- A mesh or texture edited in place must call its explicit `MarkDirty()` / `MarkContentDirty()` API. Texture `SetData` already marks itself automatically.
+- The mesh revision refreshes the renderer-owned GPU buffers on the next scene submission. Callers that mutate mesh asset contents must increment the asset revision after the edit.
+- Radiance volumes are still regenerated every frame. Persistent radiance and temporal accumulation are Milestone 3 work.
+- Build, shader/runtime and visual validation of partial clears, overlap restoration, and clipmap scrolling remain pending.
 
 ## Later milestones
 
