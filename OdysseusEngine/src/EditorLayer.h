@@ -54,6 +54,7 @@ namespace Odysseus
 	private:
 		bool OnKeyPressed(KeyPressedEvent& e);
 		bool OnMouseButtonPressed(MouseButtonPressedEvent& e);
+		bool IsMouseOverViewport() const;
 
 		static float DrawFloatControl(const std::string& label, float currentValue, float resetValue = 0.0f, float min = 0.0f, float max = 100.0f, float columnWidth = 100.0f);
 		static int DrawIntControl(const std::string& label, int currentValue, int resetValue = 0, int min = 0, int max = 100, float columnWidth = 100.0f);
@@ -87,8 +88,9 @@ namespace Odysseus
 		bool bIsUsingGizmo;
 		bool bIsProfilerEnabled = false;
 		bool bIsCameraDebugEnabled = false;
-		bool bIsSSGIEnabled = true;
+		bool bIsSSGIEnabled = false;
 		bool bIsSSGIDebugView = false;
+		bool bIsPhaosEnabled = false;
 		Renderer2D::SSGISettings ssgiSettings;
 
 		ImGuizmo::OPERATION iGizmoType = ImGuizmo::TRANSLATE;

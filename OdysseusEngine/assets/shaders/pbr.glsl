@@ -114,8 +114,10 @@ layout(std140, binding = 1) uniform LightBuffer
 {
 	vec4 u_PointPositions[MAX_LIGHTS];
 	vec4 u_PointColors[MAX_LIGHTS];
+	ivec4 u_PointTemperatureAndMode[MAX_LIGHTS];
 	vec4 u_DirectionalDirections[MAX_LIGHTS];
 	vec4 u_DirectionalColors[MAX_LIGHTS];
+	ivec4 u_DirectionalTemperatureAndMode[MAX_LIGHTS];
 	ivec4 u_LightCounts;
 };
 
@@ -134,6 +136,14 @@ layout (binding = 1) uniform sampler2D u_NormalMap;
 layout (binding = 2) uniform sampler2D u_ORM;
 layout (binding = 3) uniform sampler2DArrayShadow u_ShadowMap;
 layout (binding = 4) uniform samplerCubeArrayShadow u_PointShadowMap;
+layout (binding = 31) uniform usampler3D u_PhaosRadiance;
+
+layout(std140, binding = 7) uniform PhaosBuffer
+{
+	vec4 u_PhaosCenterAndExtent;
+	vec4 u_PhaosSettings; // z = resolution
+	ivec4 u_PhaosScrollOffset;   // xyz = toroidal offset in [0, res)
+};
 
 float DistributionGGX(vec3 N, vec3 H, float roughness);
 vec3 SpecularFresnel(float VdotH, vec3 F0);
@@ -141,6 +151,9 @@ float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness);
 float GeometrySchlickGGX(float NdotV, float roughness);
 float CalculateShadowVisibility(vec3 normal, vec3 lightDirection, int cascadeIndex);
 float CalculatePointShadowVisibility(vec3 worldPosition, vec3 normal, vec3 lightPosition, int lightIndex);
+vec3 KelvinToLinearRBG(int temperature);
+vec3 TracePhaosCone(vec3 origin, vec3 direction, float voxelSize);
+vec3 SamplePhaosIrradiance(vec3 worldPosition, vec3 normal);
 
 void main()
 {
@@ -183,7 +196,9 @@ void main()
 		float G = GeometrySmith(N, V, L, roughness);
 		vec3 specular = (NDF * G * F) / max(4.0f * NdotV * NdotL, 0.0001f);
 		vec3 kD = (vec3(1.0f) - F) * (1.0f - metallic);
-		vec3 radiance = u_PointColors[i].rgb * u_PointPositions[i].w / distanceSquared;
+		vec3 currentLightColor = u_PointTemperatureAndMode[i].y != 0
+			? KelvinToLinearRBG(u_PointTemperatureAndMode[i].x) : u_PointColors[i].rgb;
+		vec3 radiance = currentLightColor * u_PointPositions[i].w / distanceSquared;
 		float visibility = u_ShadowSettings.w != 0
 			? CalculatePointShadowVisibility(Pos, geometricNormal, u_PointPositions[i].xyz, i) : 1.0f;
 		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao * visibility;
@@ -203,7 +218,9 @@ void main()
 		float G = GeometrySmith(N, V, L, roughness);
 		vec3 specular = (NDF * G * F) / max(4.0f * NdotV * NdotL, 0.0001f);
 		vec3 kD = (vec3(1.0f) - F) * (1.0f - metallic);
-		vec3 radiance = u_DirectionalColors[i].rgb * u_DirectionalDirections[i].w;
+		vec3 currentLightColor = u_DirectionalTemperatureAndMode[i].y != 0
+			? KelvinToLinearRBG(u_DirectionalTemperatureAndMode[i].x) : u_DirectionalColors[i].rgb;
+		vec3 radiance = currentLightColor * u_DirectionalDirections[i].w;
 		int cascadeIndex = 0;
 		while (cascadeIndex < 3 && v_CameraDepth > u_CascadeSplits[cascadeIndex])
 			++cascadeIndex;
@@ -212,8 +229,12 @@ void main()
 		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao * visibility;
 	}
 
+	if (u_PhaosSettings.y > 0.5f)
+		Lo += (1.0f - metallic)  * SamplePhaosIrradiance(Pos, N) * u_PhaosSettings.x;
+
 	vec3 finalColor = Lo / (Lo + vec3(1.0f));
 	FragColor = vec4(pow(finalColor, vec3(1.0f / 2.2f)), albedo.a);
+	//FragColor = vec4(SamplePhaosIrradiance(Pos, N), 1.0) * albedo.rgba * u_PhaosSettings.x;
 	ID = v_EntityID;
 }
 
@@ -295,4 +316,108 @@ float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness)
     float ggx1 = GeometrySchlickGGX(NdotL, roughness);
 
     return ggx1 * ggx2;
+}
+
+vec3 TracePhaosCone(vec3 origin, vec3 direction, float voxelSize)
+{
+	ivec3 res = ivec3(max(int(u_PhaosSettings.z + 0.5f), 1));
+	vec3 extent = vec3(u_PhaosCenterAndExtent.w);
+	vec3 volumeMinimum = u_PhaosCenterAndExtent.xyz - extent;
+	vec3 volumeSize = max(extent * 2.0f, vec3(0.0001f));
+
+	vec3 radiance = vec3(0.0f);
+	float transmittance = 1.0f;
+	float distanceAlongCone = voxelSize * 2.0f;
+
+	for (int step = 0; step < 8 && transmittance > 0.05f; ++step)
+	{
+		vec3 worldPosition = origin + direction * distanceAlongCone;
+		vec3 uvw = (worldPosition - volumeMinimum) / volumeSize;
+		if (any(lessThan(uvw, vec3(0.0f))) || any(greaterThan(uvw, vec3(1.0f))))
+			break;
+
+		// Window coordinate -> toroidal storage coordinate (matches phaosVoxelize / phaos_debug)
+		ivec3 windowCoord = clamp(ivec3(floor(uvw * vec3(res))), ivec3(0), res - 1);
+		ivec3 store = (windowCoord + u_PhaosScrollOffset.xyz) % res;
+
+		uint packed = texelFetch(u_PhaosRadiance, store, 0).r;
+		if (packed != 0u)
+		{
+			float prevTransmittance = transmittance;
+			vec4 voxel = unpackUnorm4x8(packed);
+
+			// Approximate cone-aperture attenuation without hardware mip filtering
+			float coneRadius = max(distanceAlongCone * 0.25f, voxelSize);
+			float lodWeight = clamp(voxelSize / coneRadius, 0.15f, 1.0f);
+			float opacity = clamp(voxel.a * 0.5f * lodWeight, 0.0f, 0.95f);
+			transmittance *= 1.0f - opacity;
+			float absorbed = prevTransmittance - transmittance;
+
+			radiance += absorbed * voxel.rgb * lodWeight;
+			//transmittance *= 1.0f - opacity;
+		}
+		else
+			return vec3(0.0f);
+
+		distanceAlongCone += max(voxelSize * 1.5f, distanceAlongCone * 0.8f);
+	}
+
+	return radiance;
+}
+vec3 SamplePhaosIrradiance(vec3 worldPosition, vec3 normal)
+{
+	float voxelSize = (2.0f * u_PhaosCenterAndExtent.w) / u_PhaosSettings.z;
+	vec3 tangent = normalize(abs(normal.y) < 0.99f ? cross(normal, vec3(0.0f, 1.0f, 0.0f)) : cross(normal, vec3(1.0f, 0.0f, 0.0f)));
+	vec3 bitangent = normalize(cross(normal, tangent));
+	vec3 origin = worldPosition + normal * (voxelSize * 2.0f);
+	vec3 irradiance = vec3(0.0f);
+	irradiance += TracePhaosCone(origin, normalize(normal + tangent * 0.6f + bitangent * 0.6f), voxelSize);
+	irradiance += TracePhaosCone(origin, normalize(normal - tangent * 0.6f + bitangent * 0.6f), voxelSize);
+	irradiance += TracePhaosCone(origin, normalize(normal + tangent * 0.6f - bitangent * 0.6f), voxelSize);
+	irradiance += TracePhaosCone(origin, normalize(normal - tangent * 0.6f - bitangent * 0.6f), voxelSize);
+	return irradiance * 0.25f;
+}
+
+vec3 KelvinToLinearRBG(int temperature)
+{
+	  // Clamp temperature to valid approximation range
+	float temp = clamp(float(temperature), 1000.0, 40000.0) / 100.0;
+	vec3 color;
+
+    // Red
+    if (temp <= 66.0) {
+        color.r = 255.0;
+    } else {
+        color.r = temp - 60.0;
+        color.r = 329.698727446 * pow(color.r, -0.1332047592);
+        color.r = clamp(color.r, 0.0, 255.0);
+    }
+
+    // Green
+    if (temp <= 66.0) {
+        color.g = temp;
+        color.g = 99.4708025861 * log(color.g) - 161.1195681661;
+        color.g = clamp(color.g, 0.0, 255.0);
+    } else {
+        color.g = temp - 60.0;
+        color.g = 288.1221695283 * pow(color.g, -0.0755148492);
+        color.g = clamp(color.g, 0.0, 255.0);
+    }
+
+    // Blue
+    if (temp >= 66.0) {
+        color.b = 255.0;
+    } else if (temp <= 19.0) {
+        color.b = 0.0;
+    } else {
+        color.b = temp - 10.0;
+        color.b = 138.5177312231 * log(color.b) - 305.0447927307;
+        color.b = clamp(color.b, 0.0, 255.0);
+    }
+
+    // Normalize from [0, 255] to [0.0, 1.0] (sRGB)
+    color /= 255.0;
+
+    // Convert from sRGB to Linear RGB for PBR lighting
+    return pow(color, vec3(2.2));
 }

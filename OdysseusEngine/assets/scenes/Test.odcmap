@@ -4,16 +4,19 @@ Objects:
     TagComponent:
       Name: Sphere
     TransformComponent:
-      Position: [0, 35.5, 0]
+      Position: [4.34078979, 35.5, 75.5816574]
       Rotation: [0, 0, 0]
       Scale: [0.5, 0.5, 0.5]
     MeshRendererComponent:
       MeshPath: assets\Meshes\Sphere.fbx
       Color: [1, 1, 1, 1]
       TilingFactor: 1
-      Roughness: 0.5
-      Metallic: 0
+      Roughness: 1
+      Metallic: 1
       AO: 1
+      AlbedoPath: assets\textures\Paper\paper_0037_color_1k.jpg
+      NormalMapPath: assets\textures\Paper\paper_0037_normal_opengl_1k.png
+      ORMMapPath: assets\textures\Paper\paper_0037_ORM_1k.png
   - Object: 184563512379
     TagComponent:
       Name: Cube
@@ -32,21 +35,25 @@ Objects:
       ORMMapPath: assets\textures\Metal\metal_0071_ORM_1k.png
   - Object: 184563512379
     TagComponent:
-      Name: Point Light
+      Name: Cube
     TransformComponent:
-      Position: [15, 324, 11]
+      Position: [0, 402.562622, -159.50563]
       Rotation: [0, 0, 0]
-      Scale: [1, 1, 1]
-    PointLightComponent:
+      Scale: [5, 0.100000001, 5]
+    MeshRendererComponent:
+      MeshPath: assets\Meshes\Cube.fbx
       Color: [1, 1, 1, 1]
-      Intensity: 1000
+      TilingFactor: 1
+      Roughness: 0.5
+      Metallic: 0
+      AO: 1
   - Object: 184563512379
     TagComponent:
       Name: Cube
     TransformComponent:
-      Position: [-200, 200, 0]
+      Position: [-500, 200, 0]
       Rotation: [0, 0, 0]
-      Scale: [0.100000001, 2, 2]
+      Scale: [0.100000001, 2, 5]
     MeshRendererComponent:
       MeshPath: assets\Meshes\Cube.fbx
       Color: [0, 1, 0.120930195, 1]
@@ -58,9 +65,9 @@ Objects:
     TagComponent:
       Name: Cube
     TransformComponent:
-      Position: [200, 200, 0]
+      Position: [500, 200, 0]
       Rotation: [0, 0, 0]
-      Scale: [0.100000001, 2, 2]
+      Scale: [0.100000001, 2, 5]
     MeshRendererComponent:
       MeshPath: assets\Meshes\Cube.fbx
       Color: [1, 0, 0, 1]
@@ -72,9 +79,9 @@ Objects:
     TagComponent:
       Name: Cube
     TransformComponent:
-      Position: [0, 200, -200]
+      Position: [0, 200, -500]
       Rotation: [0, 0, 0]
-      Scale: [2, 2, 0.100000001]
+      Scale: [5, 2, 0.100000001]
     MeshRendererComponent:
       MeshPath: assets\Meshes\Cube.fbx
       Color: [0, 0.23255825, 1, 1]
@@ -84,31 +91,41 @@ Objects:
       AO: 1
   - Object: 184563512379
     TagComponent:
-      Name: Red light
-    TransformComponent:
-      Position: [43, 117.5, 0]
-      Rotation: [0, 0, 0]
-      Scale: [1, 1, 1]
-    PointLightComponent:
-      Color: [1, 0, 0, 1]
-      Intensity: 1000
-  - Object: 184563512379
-    TagComponent:
-      Name: Blue Light
-    TransformComponent:
-      Position: [-76, 109, 70]
-      Rotation: [0, 0, 0]
-      Scale: [1, 1, 1]
-    PointLightComponent:
-      Color: [0.00452138856, 0.33754608, 0.972093046, 1]
-      Intensity: 1000
-  - Object: 184563512379
-    TagComponent:
       Name: Directional Light
     TransformComponent:
       Position: [0, 0, 0]
       Rotation: [-0.785398185, 0, 0]
       Scale: [1, 1, 1]
     DirectionalLightComponent:
-      Color: [0.976744175, 0.910205126, 0.67236346, 1]
-      Intensity: 0
+      Color: [1, 1, 1, 1]
+      Intensity: 10
+      UseTemperature: true
+      Temperature: 6500
+  - Object: 184563512379
+    TagComponent:
+      Name: Cube
+    TransformComponent:
+      Position: [0, 26.5, 200]
+      Rotation: [0, 0, 0]
+      Scale: [5, 1, 0.100000001]
+    MeshRendererComponent:
+      MeshPath: assets\Meshes\Cube.fbx
+      Color: [1, 1, 1, 1]
+      TilingFactor: 1
+      Roughness: 0.5
+      Metallic: 0
+      AO: 1
+  - Object: 184563512379
+    TagComponent:
+      Name: Cube
+    TransformComponent:
+      Position: [0, 300, 200]
+      Rotation: [0, 0, 0]
+      Scale: [5, 1, 0.100000001]
+    MeshRendererComponent:
+      MeshPath: assets\Meshes\Cube.fbx
+      Color: [1, 1, 1, 1]
+      TilingFactor: 1
+      Roughness: 0.5
+      Metallic: 0
+      AO: 1

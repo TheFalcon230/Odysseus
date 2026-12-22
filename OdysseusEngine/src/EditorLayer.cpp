@@ -123,7 +123,6 @@ namespace Odysseus
 
 		}
 
-		m_Framebuffer->Unbind();
 		if (bIsSSGIEnabled || bIsSSGIDebugView)
 		{
 			// 5. Post-processing pass
@@ -131,6 +130,7 @@ namespace Odysseus
 			Renderer2D::ApplySSGI(*m_Framebuffer, mainCameraEditor.GetViewProjection(), mainCameraEditor.GetPosition(), bIsSSGIDebugView, ssgiSettings);
 			Renderer2D::EndRenderPass(Renderer2D::RenderPass::PostProcessing);
 		}
+		m_Framebuffer->Unbind();
 	}
 
 	void EditorLayer::OnImGuiRender()
@@ -399,6 +399,12 @@ namespace Odysseus
 					if(ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable screen-space global illumination");
 
+					bIsPhaosEnabled = PhaosGI::IsDebugEnabled();
+					if(ImGui::Checkbox("Enable Phaos", &bIsPhaosEnabled))
+						PhaosGI::EnableDebug(bIsPhaosEnabled);
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("Enable experimental voxel GI for mesh geometry");
+
 					if (bIsSSGIEnabled)
 					{
 						if (ImGui::CollapsingHeader("SSGI Parameters", ImGuiTreeNodeFlags_DefaultOpen))
@@ -420,6 +426,17 @@ namespace Odysseus
 							ssgiSettings.ThicknessDistanceScale = DrawFloatControl("Thickness distance scale", ssgiSettings.ThicknessDistanceScale, 0.0f, 0.0f, 1.0f, collumWidth);
 							ssgiSettings.SecondBounceEnergy = DrawFloatControl("Second bounce energy", ssgiSettings.SecondBounceEnergy, 0.35f, 0.0f, 1.0f, collumWidth);
 						}
+					}
+
+					if (bIsPhaosEnabled)
+					{
+						int phaosLevel = PhaosGI::GetDebugLevel();
+						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, 5))
+							PhaosGI::SetDebugLevel(phaosLevel);
+
+						uint32_t phaosResolution = PhaosGI::GetResolution();
+						if (ImGui::SliderInt("Phaos resolution", (int*)&phaosResolution, 16, 512))
+							PhaosGI::SetResolution(phaosResolution);
 					}
 					ImGui::EndPopup();
 				}
