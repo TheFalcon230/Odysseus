@@ -76,6 +76,12 @@ void main()
     {
         vec3 history = imageLoad(u_RadianceHistory, store).rgb;
         float historyWeight = clamp(u_TemporalSettings.y, 0.0, 0.95);
+        // React quickly to dynamic-light changes instead of retaining stale
+        // lighting trails. Stable regions keep a stronger temporal history.
+        float relativeChange = length(filteredRadiance - history)
+            / max(max(length(filteredRadiance), length(history)), 0.01);
+        float responsiveness = smoothstep(0.08, 0.65, relativeChange);
+        historyWeight *= 1.0 - responsiveness;
         result = mix(filteredRadiance, history, historyWeight);
     }
     imageStore(u_RadianceHistory, store, vec4(result, 1.0));
