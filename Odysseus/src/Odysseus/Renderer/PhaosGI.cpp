@@ -263,7 +263,7 @@ namespace Odysseus
 
 		s_PhaosUBO->SetData(0, sizeof(gpuData), &gpuData);
 		s_PhaosUBO->Bind(); // if your UniformBuffer supports explicit re-binding
-		level.Volume->Bind(31);
+		level.RadianceVolume->Bind(31);
 	}
 
 	void PhaosGI::EndFrame()
