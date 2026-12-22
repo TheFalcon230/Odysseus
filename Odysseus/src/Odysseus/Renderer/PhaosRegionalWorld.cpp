@@ -15,6 +15,27 @@ namespace Odysseus
 		return value ^ (value >> 31);
 	}
 
+	PhaosBrickCoordinate PhaosBrickLayout::ToBrick(const PhaosWorldPosition& position, uint8_t lod)
+	{
+		const double size = BrickSizeMeters(lod);
+		return {
+			static_cast<int64_t>(std::floor(position.x / size)),
+			static_cast<int64_t>(std::floor(position.y / size)),
+			static_cast<int64_t>(std::floor(position.z / size)),
+			lod
+		};
+	}
+
+	PhaosWorldPosition PhaosBrickLayout::BrickOrigin(const PhaosBrickCoordinate& coordinate)
+	{
+		const double size = BrickSizeMeters(coordinate.LOD);
+		return PhaosWorldPosition(
+			static_cast<double>(coordinate.X) * size,
+			static_cast<double>(coordinate.Y) * size,
+			static_cast<double>(coordinate.Z) * size
+		);
+	}
+
 	size_t PhaosBrickCoordinateHash::operator()(const PhaosBrickCoordinate& value) const noexcept
 	{
 		const uint64_t x = MixHash(static_cast<uint64_t>(value.X));
@@ -257,6 +278,8 @@ namespace Odysseus
 				++stats.DirtyBricks;
 			if (pair.second.State == PhaosRegionalBrickState::Requested)
 				++stats.DeferredRequests;
+			if (pair.second.State == PhaosRegionalBrickState::Dirty)
+				++stats.DeferredUpdates;
 		}
 		return stats;
 	}
