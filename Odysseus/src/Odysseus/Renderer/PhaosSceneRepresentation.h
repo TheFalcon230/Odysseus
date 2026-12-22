@@ -19,6 +19,5 @@ namespace Odysseus
 
 		virtual void BeginFrame(const glm::vec3& cameraPosition) = 0;
 		virtual void SubmitMesh(const glm::mat4& transform, MeshRendererComponent& mesh) = 0;
-		virtual void EndFrame() = 0;
 	};
 }
