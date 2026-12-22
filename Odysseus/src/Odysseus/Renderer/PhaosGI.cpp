@@ -37,6 +37,7 @@ namespace Odysseus
 		Ref<Texture3D> BounceVolume;
 		Ref<Texture3D> FinalRadianceVolume;
 		Ref<Texture3D> DirectionalVolume;
+		Ref<Texture3D> DirectionalBounceVolume;
 		glm::ivec3 WindowMin{ 0 };
 		float VoxelSize = 0.0f;
 	};
@@ -315,6 +316,7 @@ namespace Odysseus
 			level.BounceVolume = Texture3D::Create(spec);
 			level.FinalRadianceVolume = level.RadianceVolume;
 			level.DirectionalVolume = Texture3D::Create(spec);
+			level.DirectionalBounceVolume = Texture3D::Create(spec);
 		}
 		s_RadianceResourcesInitialized = true;
 	}
@@ -328,6 +330,7 @@ namespace Odysseus
 			level.BounceVolume = nullptr;
 			level.FinalRadianceVolume = nullptr;
 			level.DirectionalVolume = nullptr;
+			level.DirectionalBounceVolume = nullptr;
 		}
 		s_RadianceInjectShader = nullptr;
 		s_RadianceBounceShader = nullptr;
@@ -590,6 +593,7 @@ namespace Odysseus
 		level.RadianceVolume->Clear();
 		level.BounceVolume->Clear();
 		level.DirectionalVolume->Clear();
+		level.DirectionalBounceVolume->Clear();
 		level.FinalRadianceVolume = level.RadianceVolume;
 
 		PhaosRadianceInjectData data{};
@@ -627,6 +631,8 @@ namespace Odysseus
 
 		Ref<Texture3D> source = level.RadianceVolume;
 		Ref<Texture3D> destination = level.BounceVolume;
+		Ref<Texture3D> directionalSource = level.DirectionalVolume;
+		Ref<Texture3D> directionalDestination = level.DirectionalBounceVolume;
 		s_RadianceBounceShader->Bind();
 		level.Volume->Bind(0);
 		level.NormalVolume->Bind(1);
@@ -635,12 +641,16 @@ namespace Odysseus
 		{
 			source->Bind(2);
 			destination->BindImage(0, false, true);
+			directionalSource->Bind(3);
+			directionalDestination->BindImage(1, false, true);
 			RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
 			RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 			std::swap(source, destination);
+			std::swap(directionalSource, directionalDestination);
 		}
 
 		level.FinalRadianceVolume = source;
+		level.DirectionalVolume = directionalSource;
 		}
 	}
 
