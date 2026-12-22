@@ -25,8 +25,4 @@ namespace Odysseus
 		PhaosGI::VoxelizeMesh(transform, mesh);
 	}
 
-	void PhaosVoxelRepresentation::EndFrame()
-	{
-		PhaosGI::EndFrame();
-	}
 }
