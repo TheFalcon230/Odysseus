@@ -109,7 +109,6 @@ namespace Odysseus
 			radianceSpec.Linear = true;
 			level.RadianceVolume = Texture3D::Create(radianceSpec);
 		}
-		s_RadianceInjectShader = Shader::Create("assets/shaders/phaosRadianceInject.glsl");
 	}
 
 	void PhaosGI::Shutdown()
@@ -123,7 +122,9 @@ namespace Odysseus
 			s_Levels[i].VoxelSize = BaseVoxelSize * float(1u << i);
 			glm::ivec3 center = glm::ivec3(glm::floor(cameraPosition / s_Levels[i].VoxelSize));
 			s_Levels[i].WindowMin = center - glm::ivec3(Resolution / 2); // snapped to the grid
-			s_Levels[i].Volume->Clear(); // naive: rebuild every frame for now
+			s_Levels[i].Volume->Clear(); // Rebuild geometry every frame until incremental updates are implemented.
+			s_Levels[i].NormalVolume->Clear();
+			s_Levels[i].RadianceVolume->Clear();
 		}
 	}
 
