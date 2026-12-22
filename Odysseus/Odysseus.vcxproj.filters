@@ -189,6 +189,9 @@
     <ClInclude Include="src\Odysseus\Renderer\PhaosVoxelRepresentation.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
+    <ClInclude Include="src\Odysseus\Renderer\PhaosRegionalWorld.h">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClInclude>
     <ClInclude Include="src\Odysseus\Renderer\PhaosGI.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
