@@ -280,6 +280,23 @@ namespace Odysseus
 		return true;
 	}
 
+	std::vector<PhaosRegionalBrick> PhaosRegionalWorld::GetResidentBricks() const
+	{
+		std::vector<PhaosRegionalBrick> resident;
+		resident.reserve(m_Pool.GetUsedCount());
+		for (const auto& pair : m_Bricks)
+			if (pair.second.State == PhaosRegionalBrickState::Resident)
+				resident.push_back(pair.second);
+		std::sort(resident.begin(), resident.end(), [](const PhaosRegionalBrick& a, const PhaosRegionalBrick& b)
+		{
+			if (a.Coordinate.LOD != b.Coordinate.LOD) return a.Coordinate.LOD < b.Coordinate.LOD;
+			if (a.Coordinate.X != b.Coordinate.X) return a.Coordinate.X < b.Coordinate.X;
+			if (a.Coordinate.Y != b.Coordinate.Y) return a.Coordinate.Y < b.Coordinate.Y;
+			return a.Coordinate.Z < b.Coordinate.Z;
+		});
+		return resident;
+	}
+
 	PhaosRegionalStats PhaosRegionalWorld::GetStats() const
 	{
 		PhaosRegionalStats stats;
