@@ -459,7 +459,7 @@ namespace Odysseus
 					if (bIsPhaosEnabled)
 					{
 						int phaosLevel = Phaos::GetDebugLevel();
-						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, Phaos::GetLevelCount() - 1))
+						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, Phaos::GetLevelCount()))
 							Phaos::SetDebugLevel(phaosLevel);
 
 						uint32_t phaosResolution = Phaos::GetResolution();
