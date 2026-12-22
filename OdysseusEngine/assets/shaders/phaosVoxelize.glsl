@@ -110,7 +110,7 @@ void main()
         vec2 uv = (uv0 * baryU + uv1 * baryV + uv2 * baryW);
         float tiling = tiling0 * baryU + tiling1 * baryV + tiling2 * baryW;
         vec4 vertexColor = color0 * baryU + color1 * baryV + color2 * baryW;
-        vec4 texel = u_MaterialFlags.x != 0 ? texture(u_AlbedoTexture, uv * tiling) : vec4(1.0);
+        vec4 texel = u_MaterialFlags.x != 0 ? textureLod(u_AlbedoTexture, uv * tiling, 0.0) : vec4(1.0);
         uint packed = packUnorm4x8(clamp(texel * vertexColor * u_Albedo, 0.0, 1.0));
 
         ivec3 store = WrapStore(ivec3(x, y, z), u_ScrollOffset.xyz, res);
