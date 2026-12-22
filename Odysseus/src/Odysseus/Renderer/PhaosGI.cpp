@@ -10,7 +10,6 @@
 #include <limits>
 #include <cstring>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace Odysseus
@@ -452,11 +451,6 @@ namespace Odysseus
 	void PhaosGI::FinalizeScene()
 	{
 		if (!s_SceneResourcesInitialized) return;
-
-		std::unordered_set<uint32_t> currentIds;
-		currentIds.reserve(s_FrameSubmissions.size());
-		for (const PhaosMeshSubmission& current : s_FrameSubmissions)
-			currentIds.insert(current.ObjectId);
 
 		// Removed and modified objects dirty their previous bounds; modified and
 		// newly-added objects also dirty their current bounds.
