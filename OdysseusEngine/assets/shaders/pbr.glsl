@@ -343,21 +343,44 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
 	{
 		vec3 worldPosition = origin + direction * distanceAlongCone;
 		float coneRadius = max(distanceAlongCone * 0.25f, baseVoxelSize);
-		float coneDiameter = coneRadius * 2.0f;
-		int preferredCascade = clamp(int(floor(log2(max(coneDiameter / baseVoxelSize, 1.0f)))), 0, 4);
-		vec4 voxel = vec4(0.0f);
-		float voxelSize = baseVoxelSize;
-		bool sampled = false;
-		for (int cascade = preferredCascade; cascade < 5; ++cascade)
+		float cascadeLod = clamp(log2(max(coneRadius / baseVoxelSize, 1.0f)), 0.0f, 4.0f);
+		int fineCascade = int(floor(cascadeLod));
+		int coarseCascade = min(fineCascade + 1, 4);
+		float cascadeBlend = fract(cascadeLod);
+
+		vec4 fineVoxel = vec4(0.0f);
+		vec4 coarseVoxel = vec4(0.0f);
+		float fineVoxelSize = baseVoxelSize * exp2(float(fineCascade));
+		float coarseVoxelSize = baseVoxelSize * exp2(float(coarseCascade));
+		bool hasFine = SamplePhaosCascade(worldPosition, fineCascade, fineVoxel, fineVoxelSize);
+		bool hasCoarse = coarseCascade == fineCascade
+			? hasFine
+			: SamplePhaosCascade(worldPosition, coarseCascade, coarseVoxel, coarseVoxelSize);
+
+		if (!hasFine && !hasCoarse)
 		{
-			if (SamplePhaosCascade(worldPosition, cascade, voxel, voxelSize))
+			bool found = false;
+			for (int cascade = coarseCascade + 1; cascade < 5; ++cascade)
 			{
-				sampled = true;
-				break;
+				if (SamplePhaosCascade(worldPosition, cascade, fineVoxel, fineVoxelSize))
+				{
+					found = true;
+					break;
+				}
 			}
+			if (!found)
+				break;
+			coarseVoxel = fineVoxel;
+			coarseVoxelSize = fineVoxelSize;
+			hasFine = true;
+			hasCoarse = true;
+			cascadeBlend = 0.0f;
 		}
-		if (!sampled)
-			break;
+
+		vec4 voxel = hasFine && hasCoarse ? mix(fineVoxel, coarseVoxel, cascadeBlend)
+			: (hasFine ? fineVoxel : coarseVoxel);
+		float voxelSize = hasFine && hasCoarse ? mix(fineVoxelSize, coarseVoxelSize, cascadeBlend)
+			: (hasFine ? fineVoxelSize : coarseVoxelSize);
 		if (voxel.a > 0.0f)
 		{
 			float previousTransmittance = transmittance;
