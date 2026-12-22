@@ -1,9 +1,13 @@
 #pragma once
 
-#include "Odysseus/Scene/Components.h"
+#include <cstdint>
+#include <glm/glm.hpp>
+#include "Odysseus/Core/Core.h"
 
 namespace Odysseus
 {
+	struct MeshRendererComponent;
+
 	// Renderer-facing Phaos API. Concrete GI representations remain internal.
 	class ODYSSEUS_API Phaos
 	{
