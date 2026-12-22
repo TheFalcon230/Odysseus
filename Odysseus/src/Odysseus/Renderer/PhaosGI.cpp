@@ -808,6 +808,41 @@ namespace Odysseus
 		RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 		}
+
+        // Geometry work is completed in FinalizeScene, but radiance is injected
+        // here so the current frame's LightBuffer is already bound.
+        std::vector<uint32_t> refreshedSlots;
+        refreshedSlots.reserve(s_RegionalPendingLighting.size() + 8);
+        for (const PhaosRegionalLightingWork& pending : s_RegionalPendingLighting)
+        {
+            InjectRegionalBrickLighting(pending.Slot, pending.Origin, pending.VoxelSize);
+            PropagateRegionalBrickLighting(pending.Slot, pending.Origin, pending.VoxelSize);
+            refreshedSlots.push_back(pending.Slot);
+        }
+        s_RegionalPendingLighting.clear();
+
+        std::vector<PhaosRegionalBrick> resident = s_RegionalWorld.GetResidentBricks();
+        if (!resident.empty())
+        {
+            s_RegionalLightingCursor %= static_cast<uint32_t>(resident.size());
+            uint32_t refreshed = 0;
+            uint32_t visited = 0;
+            while (refreshed < 8 && visited < resident.size())
+            {
+                const PhaosRegionalBrick& brick = resident[s_RegionalLightingCursor];
+                s_RegionalLightingCursor = (s_RegionalLightingCursor + 1) % static_cast<uint32_t>(resident.size());
+                ++visited;
+                if (!brick.Handle.IsValid()
+                    || std::find(refreshedSlots.begin(), refreshedSlots.end(), brick.Handle.Slot) != refreshedSlots.end())
+                    continue;
+                const glm::vec3 origin(PhaosBrickLayout::BrickOrigin(brick.Coordinate));
+                const float voxelSize = static_cast<float>(PhaosBrickLayout::VoxelSizeMeters(brick.Coordinate.LOD));
+                InjectRegionalBrickLighting(brick.Handle.Slot, origin, voxelSize);
+                PropagateRegionalBrickLighting(brick.Handle.Slot, origin, voxelSize);
+                ++refreshed;
+            }
+        }
+
 	}
 
 	void PhaosGI::PropagateIndirectLighting(uint32_t bounceCount)
