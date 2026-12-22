@@ -39,9 +39,9 @@ At each Phaos frame:
 - Request a 3 × 3 LOD4 transition ring (9 finer bricks).
 - The desired working set is therefore 109 bricks, within the 128-slot pool.
 - The current coverage uses one vertical brick layer at each LOD. It is intended for broad terrain/world coverage around the camera, not arbitrary multi-kilometre vertical stacks.
-- Scheduler budgets currently allow up to 4 new uploads, 4 dirty rebuilds, and 8 evictions per frame.
+- Scheduler budgets adapt to pool pressure: up to 8 uploads when more than 32 slots are free, 4 when 9–32 are free, and 1 when 1–8 are free; dirty rebuilds are capped at 2 or 4 based on backlog, and evictions at 8 or 12 based on free slots.
 - Work is prioritised by eviction state, camera distance, LOD, and deterministic coordinate tie-breaks.
-- Resident regional lighting refreshes up to 8 bricks per frame so moving lights eventually update without revoxelizing unchanged geometry.
+- Resident regional lighting refreshes up to 8 bricks per frame after the current LightBuffer is bound, so moving lights eventually update without revoxelizing unchanged geometry. Newly uploaded and dirty-rebuilt bricks are injected in that same lighting stage.
 
 This is renderer-side residency over currently submitted scene meshes. It does not yet load scene assets or terrain data asynchronously from world-region files; that remains the responsibility of the engine's world/asset streaming layer.
 
