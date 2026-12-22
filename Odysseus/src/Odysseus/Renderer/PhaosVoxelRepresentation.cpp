@@ -7,12 +7,12 @@ namespace Odysseus
 {
 	void PhaosVoxelRepresentation::Init()
 	{
-		PhaosGI::Init();
+		PhaosGI::InitSceneResources();
 	}
 
 	void PhaosVoxelRepresentation::Shutdown()
 	{
-		PhaosGI::Shutdown();
+		PhaosGI::ShutdownSceneResources();
 	}
 
 	void PhaosVoxelRepresentation::BeginFrame(const glm::vec3& cameraPosition)
