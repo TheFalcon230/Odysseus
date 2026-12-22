@@ -14,7 +14,7 @@ The current implementation is a five-level camera-centred voxel clipmap system:
 - Direct radiance is injected into per-level radiance volumes.
 - Indirect radiance is propagated through per-level bounce volumes.
 - The PBR path consumes the resulting radiance volumes.
-- The clipmap geometry and radiance volumes are currently cleared and rebuilt each frame.
+- Clipmap geometry is retained between frames and rebuilt when tracked scene content or clipmap windows change. Radiance volumes are still regenerated each frame.
 
 The existing `PhaosGI` entry points are the compatibility baseline. Existing rendering behaviour should remain available throughout the architecture migration.
 
@@ -63,7 +63,7 @@ Debug views may inspect representation-specific data, but they must be isolated 
 
 ## Milestone 1 implementation sequence
 
-**Progress:** Steps 1.1–1.5 are implemented on `phaos/development`; Step 1.6 is pending local build and visual validation. The public `Phaos` API is used by scene rendering, renderer lifecycle, and editor diagnostics. Scene geometry and radiance processing have separate contracts and voxel-backed adapters. `PhaosResourceManager` coordinates ordered initialization and reverse-order shutdown; the voxel backend now allocates and releases scene/debug resources separately from radiance resources. Runtime resolution changes rebuild the active resource groups and are capped at the current 128³ per-cascade allocation budget. PBR material code consumes the stable shader functions `IsPhaosEnabled`, `GetPhaosIntensity`, and `EvaluatePhaosIrradiance`; the current voxel clipmap sampler is isolated in `phaos_interface.glsl`, expanded through the shader loader's relative-include support. The existing `PhaosGI` implementation remains the compatibility backend behind the adapters. Scene submission still uses `MeshRendererComponent`, and the actual GPU resource objects remain statically stored inside the legacy backend; those are transitional limitations, not the desired final backend-neutral scene data/resource ownership model.
+**Progress:** Milestone 1 is merged into `main`. The user confirmed the engine builds successfully after the follow-up syntax fix. Runtime visual equivalence remains a separate validation item. The public `Phaos` API is used by scene rendering, renderer lifecycle, and editor diagnostics. Scene geometry and radiance processing have separate contracts and voxel-backed adapters. `PhaosResourceManager` coordinates ordered initialization and reverse-order shutdown; the voxel backend now allocates and releases scene/debug resources separately from radiance resources. Runtime resolution changes rebuild the active resource groups and are capped at the current 128³ per-cascade allocation budget. PBR material code consumes the stable shader functions `IsPhaosEnabled`, `GetPhaosIntensity`, and `EvaluatePhaosIrradiance`; the current voxel clipmap sampler is isolated in `phaos_interface.glsl`, expanded through the shader loader's relative-include support. The existing `PhaosGI` implementation remains the compatibility backend behind the adapters. Scene submission still uses `MeshRendererComponent`, and the actual GPU resource objects remain statically stored inside the legacy backend; those are transitional limitations, not the desired final backend-neutral scene data/resource ownership model.
 
 
 1. **Implemented:** define and introduce the Phaos core API while preserving the existing `PhaosGI` compatibility entry points.
