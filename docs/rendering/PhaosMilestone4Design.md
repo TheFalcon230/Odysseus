@@ -54,3 +54,66 @@ Add per-frame work budgets, profiling, stress tests, and diagnostics for residen
 - [ ] Camera-relative conversion subtracts in double precision before float conversion.
 - [ ] Positions several kilometres from origin produce expected local GPU coordinates relative to the camera.
 - [ ] Existing clipmap GI builds and behaves unchanged; the new contract is additive.
+## Implemented foundation — Steps 4.2 to 4.7
+
+### 4.2 Regional brick data model
+- Logical brick identity is signed 64-bit XYZ plus an 8-bit LOD.
+- Brick resolution is 32³.
+- LOD 0 uses 1 metre voxels (32 metre bricks); each LOD doubles voxel and brick size.
+- Brick identity is independent of physical pool slot identity.
+- Mapping uses floor, including for negative world positions.
+
+### 4.3 Bounded brick pool
+- Fixed-capacity CPU-side slot allocator with a free list.
+- Repeated allocation of the same logical brick returns its existing handle.
+- Release increments a generation counter. Old handles cannot resolve after slot reuse.
+- Pool exhaustion returns an invalid handle; it never silently overwrites another brick.
+- This is the allocator contract for GPU storage, not yet a GPU texture/SSBO allocator.
+
+### 4.4 Residency and streaming scheduler
+- PhaosRegionalWorld tracks requested, resident, dirty, and eviction-pending bricks.
+- Callers submit desired bricks and squared camera distance.
+- BuildWork returns bounded request, upload, dirty-update, and eviction work lists.
+- Renderer-thread code is expected to consume the work lists and call completion methods only after the relevant operation succeeds.
+- No worker threads or asynchronous asset IO are started by this CPU scheduler.
+
+### 4.5 Incremental regional update contract
+- Content revisions are tracked per logical brick.
+- Dirty bricks are separated from newly requested bricks.
+- Dirty updates are budgeted independently from uploads.
+- The scheduler provides the invalidation/work contract; regional voxelisation and radiance compute kernels are not yet implemented.
+
+### 4.6 Distant GI and transition policy
+- The design retains the existing clipmaps as the only active GI representation.
+- Regional bricks currently have no radiance texture and are not sampled by the PBR shader.
+- Therefore there is not yet a visual distant-GI contribution or clipmap-to-region blend. This remains a required GPU integration task, not something claimed complete by the CPU residency framework.
+
+### 4.7 Adaptive work budgets and diagnostics
+- Per-frame budgets independently cap requests, uploads, dirty updates, and evictions.
+- Stats expose desired/resident/dirty counts, pool capacity/free slots, and deferred request/update counts.
+- The returned work lists are prioritised by eviction class and distance; equal-distance ties are not guaranteed stable across hash-map iteration.
+- GPU timings, streaming latency, and runtime stress measurements remain to be added once the GPU backend is connected.
+
+## Integration boundary and validation status
+
+PhaosRegionalWorld.h/.cpp is a renderer-independent CPU subsystem added to the engine project. It is not yet owned by the Phaos frame lifecycle and does not issue GPU commands. Existing clipmap GI code and PBR bindings are intentionally unchanged.
+
+This is the safe first regional infrastructure pass. It establishes coordinate, identity, allocation, residency, and scheduling contracts without pretending that 10 km regional GI is already rendered. The next integration pass must connect:
+1. scene bounds and object revisions to logical brick dirtying;
+2. the CPU slot allocator to GPU brick textures/buffers and upload fences;
+3. regional voxelisation and radiance updates to the work queues;
+4. distant radiance sampling and overlap blending to the PBR path;
+5. scheduler stats to the Phaos debugger/profiler.
+
+## Validation checklist
+- [ ] Compile Debug, Release, and Dist configurations.
+- [ ] Test region and brick mapping around zero and negative boundaries.
+- [ ] Test LOD brick sizes and stable logical identity.
+- [ ] Allocate to capacity, verify exhaustion, release, and verify generation changes on reuse.
+- [ ] Verify duplicate allocation returns the same live handle.
+- [ ] Verify per-frame work budgets are never exceeded.
+- [ ] Verify dirty revisions survive deferred scheduling.
+- [ ] Verify eviction never releases a brick still requested for the current frame.
+- [ ] Integrate GPU storage and validate no stale data after slot reuse.
+- [ ] Validate regional/clipmap blending in a multi-kilometre test scene.
+- [ ] Profile memory, upload latency, update cost, and frame-time impact on target hardware.
