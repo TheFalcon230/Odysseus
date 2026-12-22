@@ -385,7 +385,7 @@ namespace Odysseus
 
 	void PhaosGI::SetResolution(uint32_t resolution)
 	{
-		resolution = std::max(16u, std::min(resolution, 512u));
+		resolution = std::max(16u, std::min(resolution, 128u));
 		if (Resolution == resolution)
 			return;
 
