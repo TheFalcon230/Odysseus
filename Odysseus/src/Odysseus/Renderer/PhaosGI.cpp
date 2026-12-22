@@ -674,6 +674,7 @@ namespace Odysseus
 
         level.FinalRadianceVolume = level.RadianceHistoryVolume;
         level.DirectionalVolume = directionalSource;
+		level.DirectionalBounceVolume = directionalDestination;
 		}
 		s_RadianceHistoryValid = true;
 	}
