@@ -60,8 +60,8 @@ vec3 DirectionalColor(int i)
 
 bool IsOccluded(vec3 surfacePosition, vec3 rayDirection, float maxDistance, ivec3 res)
 {
-    float stepLength = max(u_VoxelSize.x * 1.5, maxDistance / 24.0);
-    for (int stepIndex = 1; stepIndex < 24; ++stepIndex)
+    float stepLength = max(u_VoxelSize.x * 2.0, maxDistance / 12.0);
+    for (int stepIndex = 1; stepIndex < 12; ++stepIndex)
     {
         float distanceAlongRay = float(stepIndex) * stepLength;
         if (distanceAlongRay >= maxDistance - u_VoxelSize.x)
@@ -70,7 +70,7 @@ bool IsOccluded(vec3 surfacePosition, vec3 rayDirection, float maxDistance, ivec
         ivec3 absoluteVoxel = ivec3(floor(samplePosition / u_VoxelSize.x));
         ivec3 localVoxel = absoluteVoxel - u_WindowMin.xyz;
         if (any(lessThan(localVoxel, ivec3(0))) || any(greaterThanEqual(localVoxel, res)))
-            continue;
+            break;
         if (texelFetch(u_AlbedoVoxels, WrapCoord(localVoxel), 0).r != 0u)
             return true;
     }
