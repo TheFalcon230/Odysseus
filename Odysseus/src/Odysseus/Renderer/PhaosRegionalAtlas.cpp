@@ -1,5 +1,6 @@
 #include "odcpch.h"
 #include "Odysseus/Renderer/PhaosRegionalAtlas.h"
+#include "Odysseus/Renderer/RenderCommand.h"
 
 namespace Odysseus
 {
@@ -30,6 +31,12 @@ namespace Odysseus
 			Shutdown();
 			return false;
 		}
+
+		m_RadianceInjectShader = Shader::Create("assets/shaders/phaosRegionalRadianceInject.glsl");
+		m_BrickUBO = UniformBuffer::Create(sizeof(GpuBrickBuffer), 12, BufferUsageType::DYNAMIC_DRAW);
+		m_GpuData = GpuBrickBuffer{};
+		m_GpuData.Settings = glm::ivec4(Capacity, BrickResolution, GridX * BrickResolution, GridY * BrickResolution);
+		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
 		return true;
 	}
 
@@ -39,6 +46,9 @@ namespace Odysseus
 		m_Normals = nullptr;
 		m_Radiance = nullptr;
 		m_Directional = nullptr;
+		m_RadianceInjectShader = nullptr;
+		m_BrickUBO = nullptr;
+		m_GpuData = GpuBrickBuffer{};
 	}
 
 	glm::ivec3 PhaosRegionalAtlas::GetSlotOrigin(uint32_t slot)
@@ -50,6 +60,53 @@ namespace Odysseus
 		const uint32_t y = (slot / GridX) % GridY;
 		const uint32_t z = slot / (GridX * GridY);
 		return glm::ivec3(x, y, z) * int(BrickResolution);
+	}
+
+	bool PhaosRegionalAtlas::SetBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod)
+	{
+		if (!IsInitialized() || !IsValidSlot(slot) || voxelSize <= 0.0f)
+			return false;
+		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
+		m_GpuData.Bricks[slot].OriginAndVoxelSize = glm::vec4(worldOrigin, voxelSize);
+		m_GpuData.Bricks[slot].AtlasOriginAndLOD = glm::ivec4(atlasOrigin, static_cast<int>(lod));
+		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
+		return true;
+	}
+
+	void PhaosRegionalAtlas::RemoveBrick(uint32_t slot)
+	{
+		if (!IsInitialized() || !IsValidSlot(slot))
+			return;
+		m_GpuData.Bricks[slot] = GpuBrickEntry{};
+		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
+	}
+
+	void PhaosRegionalAtlas::InjectDirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
+	{
+		if (!IsInitialized() || !IsValidSlot(slot) || voxelSize <= 0.0f || !m_RadianceInjectShader)
+			return;
+
+		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
+		m_GpuData.Bricks[slot].OriginAndVoxelSize = glm::vec4(worldOrigin, voxelSize);
+		m_GpuData.Bricks[slot].AtlasOriginAndLOD.w = 0;
+		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
+		m_BrickUBO->Bind();
+		m_RadianceInjectShader->Bind();
+		m_Albedo->Bind(0);
+		m_Normals->Bind(1);
+		m_Radiance->BindImage(0, false, true);
+		m_Directional->BindImage(1, false, true);
+		RenderCommand::DispatchCompute(BrickResolution / 4, BrickResolution / 4, BrickResolution / 4);
+		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+	}
+
+	void PhaosRegionalAtlas::BindForSampling() const
+	{
+		if (!IsInitialized() || !m_BrickUBO)
+			return;
+		m_BrickUBO->Bind();
+		m_Radiance->Bind(41);
+		m_Directional->Bind(42);
 	}
 
 	bool PhaosRegionalAtlas::ClearSlot(uint32_t slot)
