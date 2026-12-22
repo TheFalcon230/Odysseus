@@ -29,6 +29,8 @@ namespace Odysseus
 		Ref<Texture3D> Volume;
 		Ref<Texture3D> NormalVolume;
 		Ref<Texture3D> RadianceVolume;
+		Ref<Texture3D> BounceVolume;
+		Ref<Texture3D> FinalRadianceVolume;
 		glm::ivec3 WindowMin{ 0 };
 		float VoxelSize = 0.0f;
 	};
@@ -43,6 +45,13 @@ namespace Odysseus
 		glm::vec4  VoxelSize;
 		glm::uvec4 TriangleCount;
 	};
+	struct PhaosBounceData // std140, binding = 11
+	{
+		glm::ivec4 WindowMin;
+		glm::ivec4 ScrollOffset;
+		glm::ivec4 Resolution;
+		glm::vec4 VoxelSize;
+	};
 	struct PhaosShaderBuffer // std140, binding = 8 (PBR pass)
 	{
 		glm::vec4  CenterAndExtent;
@@ -53,8 +62,10 @@ namespace Odysseus
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
 	static Ref<Shader> s_VoxelizeShader;
 	static Ref<Shader> s_RadianceInjectShader;
+	static Ref<Shader> s_RadianceBounceShader;
 	static Ref<UniformBuffer> s_VoxelizeUBO;
 	static Ref<UniformBuffer> s_PhaosUBO;
+	static Ref<UniformBuffer> s_RadianceBounceUBO;
 
 	static glm::ivec3 ComputeWrap(const glm::ivec3& windowMin)
 	{
@@ -66,6 +77,8 @@ namespace Odysseus
 	{
 		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
 		s_RadianceInjectShader = Shader::Create("assets/shaders/phaosRadianceInject.glsl");
+		s_RadianceBounceShader = Shader::Create("assets/shaders/phaosRadianceBounce.glsl");
+		s_RadianceBounceUBO = UniformBuffer::Create(sizeof(PhaosBounceData), 11, BufferUsageType::DYNAMIC_DRAW);
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
 
@@ -94,6 +107,8 @@ namespace Odysseus
 			radianceSpec.Format = ImageFormat::RGBA16F;
 			radianceSpec.Linear = true;
 			level.RadianceVolume = Texture3D::Create(radianceSpec);
+			level.BounceVolume = Texture3D::Create(radianceSpec);
+			level.FinalRadianceVolume = level.RadianceVolume;
 		}
 	}
 
@@ -208,8 +223,10 @@ namespace Odysseus
 	{
 		ODC_PROFILE_SCOPE("PhaosGI Direct Radiance Injection");
 		const int levelIndex = std::clamp(activeLevel, 0, int(LevelCount) - 1);
-		const PhaosLevel& level = s_Levels[levelIndex];
+		PhaosLevel& level = s_Levels[levelIndex];
 		level.RadianceVolume->Clear();
+		level.BounceVolume->Clear();
+		level.FinalRadianceVolume = level.RadianceVolume;
 
 		struct RadianceInjectData
 		{
@@ -233,6 +250,39 @@ namespace Odysseus
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 	}
 
+
+	void PhaosGI::PropagateIndirectLighting(int activeLevel, uint32_t bounceCount)
+	{
+		ODC_PROFILE_SCOPE("PhaosGI Indirect Radiance Bounces");
+		if (bounceCount == 0)
+			return;
+
+		PhaosLevel& level = s_Levels[std::clamp(activeLevel, 0, int(LevelCount) - 1)];
+		PhaosBounceData data{};
+		data.WindowMin = glm::ivec4(level.WindowMin, 0);
+		data.ScrollOffset = glm::ivec4(ComputeWrap(level.WindowMin), 0);
+		data.Resolution = glm::ivec4(int(Resolution));
+		data.VoxelSize = glm::vec4(level.VoxelSize);
+		s_RadianceBounceUBO->SetData(0, sizeof(data), &data);
+
+		Ref<Texture3D> source = level.RadianceVolume;
+		Ref<Texture3D> destination = level.BounceVolume;
+		s_RadianceBounceShader->Bind();
+		level.Volume->Bind(0);
+		level.NormalVolume->Bind(1);
+
+		for (uint32_t bounce = 0; bounce < bounceCount; ++bounce)
+		{
+			source->Bind(2);
+			destination->BindImage(0, false, true);
+			RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
+			RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+			std::swap(source, destination);
+		}
+
+		level.FinalRadianceVolume = source;
+	}
+
 	void PhaosGI::DrawPhaos(int activeLevel, float intensity, bool enabled)
 	{
 		ODC_PROFILE_SCOPE("PhaosGI DrawPhaos");
@@ -249,7 +299,7 @@ namespace Odysseus
 
 		s_PhaosUBO->SetData(0, sizeof(gpuData), &gpuData);
 		s_PhaosUBO->Bind(); // if your UniformBuffer supports explicit re-binding
-		level.RadianceVolume->Bind(31);
+		(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31);
 	}
 
 	void PhaosGI::EndFrame()
