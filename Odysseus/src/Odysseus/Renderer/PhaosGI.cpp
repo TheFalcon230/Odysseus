@@ -530,6 +530,7 @@ namespace Odysseus
 		s_RegionalAtlas.Shutdown();
 		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
 		s_RegionalFrameIndex = 0;
+		s_RegionalLightingCursor = 0;
 		s_RadianceResourcesInitialized = false;
 	}
 
