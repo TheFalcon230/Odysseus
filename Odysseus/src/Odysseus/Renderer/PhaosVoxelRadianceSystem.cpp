@@ -5,6 +5,16 @@
 
 namespace Odysseus
 {
+	void PhaosVoxelRadianceSystem::Init()
+	{
+		PhaosGI::InitRadianceResources();
+	}
+
+	void PhaosVoxelRadianceSystem::Shutdown()
+	{
+		PhaosGI::ShutdownRadianceResources();
+	}
+
 	void PhaosVoxelRadianceSystem::UpdateDirectLighting()
 	{
 		PhaosGI::InjectDirectLighting();
