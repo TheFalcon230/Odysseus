@@ -166,6 +166,7 @@ namespace Odysseus
 		m_Radiance->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
 		m_Bounce->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
 		m_Directional->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
+		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 		return true;
 	}
 }
