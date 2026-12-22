@@ -36,11 +36,12 @@ CPU handles retain generation counters. Eviction clears the corresponding GPU sl
 
 At each Phaos frame:
 - Request a 10 × 10 LOD5 grid centred on the camera (100 coarse bricks).
-- Request a 3 × 3 LOD4 transition ring (9 finer bricks).
-- The desired working set is therefore 109 bricks, within the 128-slot pool.
-- The current coverage uses one vertical brick layer at each LOD. It is intended for broad terrain/world coverage around the camera, not arbitrary multi-kilometre vertical stacks.
+- Request a 3 × 3 × 3 LOD4 near-field volume (27 finer bricks) to cover nearby floors, ceilings, and stacked terrain.
+- The desired working set is therefore 127 bricks, within the 128-slot pool.
+- LOD5 far-field coverage remains one vertical layer; multi-kilometre vertical coverage at coarse LODs still requires a larger atlas or a separate distant representation.
+- Resident bricks outside the current desired set are retained for 300 frames. Under pool pressure, the scheduler evicts least-recently-used bricks first, rather than immediately discarding every brick as soon as the camera moves away.
 - Scheduler budgets adapt to pool pressure: up to 8 uploads when more than 32 slots are free, 4 when 9–32 are free, and 1 when 1–8 are free; dirty rebuilds are capped at 2 or 4 based on backlog, and evictions at 8 or 12 based on free slots.
-- Work is prioritised by eviction state, camera distance, LOD, and deterministic coordinate tie-breaks.
+- Work is prioritised by eviction state (least-recently-used first), camera distance, LOD, and deterministic coordinate tie-breaks.
 - Resident regional lighting refreshes up to 8 bricks per frame after the current LightBuffer is bound, so moving lights eventually update without revoxelizing unchanged geometry. Newly uploaded and dirty-rebuilt bricks are injected in that same lighting stage.
 
 This is renderer-side residency over currently submitted scene meshes. It does not yet load scene assets or terrain data asynchronously from world-region files; that remains the responsibility of the engine's world/asset streaming layer.
@@ -98,7 +99,9 @@ The shader currently scans the active brick-table entries for a regional sample.
 - [ ] Move across multiple 512 m and 1,024 m boundaries.
 - [ ] Verify pool exhaustion defers requests rather than overwriting resident bricks.
 - [ ] Verify eviction/reuse does not leave stale table entries or ghost voxels.
-- [ ] Verify the 109-brick camera working set converges under the upload budget.
+- [ ] Verify the 127-brick camera working set converges under the upload budget.
+- [ ] Move away from a region and return within the retention window; verify resident bricks are reused without revoxelization.
+- [ ] Exhaust the pool and verify pressure-driven LRU eviction frees slots for newly requested bricks.
 
 ### Geometry and lighting validation
 - [ ] Add, move, remove, and modify overlapping objects in a resident brick.
