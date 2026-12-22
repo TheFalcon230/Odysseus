@@ -126,9 +126,15 @@ namespace Odysseus
 		ODC_CORE_ASSERT(x + width <= m_Specification.Width
 			&& y + height <= m_Specification.Height
 			&& z + depth <= m_Specification.Depth, "Texture3D upload region is out of bounds");
+		// R8 uploads may have rows that are not four-byte aligned. Preserve the
+		// caller's unpack state and force tightly-packed rows for this upload.
+		GLint previousUnpackAlignment = 4;
+		glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousUnpackAlignment);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 		glTextureSubImage3D(m_RendererID, 0, static_cast<GLint>(x), static_cast<GLint>(y), static_cast<GLint>(z),
 			static_cast<GLsizei>(width), static_cast<GLsizei>(height), static_cast<GLsizei>(depth),
 			m_DataFormat, m_DataType, data);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, previousUnpackAlignment);
 	}
 
 	void OpenGLTexture3D::GenerateMips()
