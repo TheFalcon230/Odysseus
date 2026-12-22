@@ -3,6 +3,10 @@
 #include "Texture3D.h"
 #include "RenderCommand.h"
 
+#include "Odysseus/Debug/Instrumentor.h"
+
+#include <limits>
+
 namespace Odysseus
 {
 	struct PhaosDebugData // matches PhaosDebugBuffer (std140)
@@ -38,6 +42,17 @@ namespace Odysseus
 		glm::uvec4 TriangleCount;
 	};
 
+	struct PhaosLightVoxelizeData // std140, binding = 7 for point light voxels
+	{
+		glm::vec3 Position;     // point light position in world space
+		glm::vec3 Color;        // light color (R,G,B) in linear space
+		float Intensity;        // light intensity/range scale (>1 = farther reach)
+		glm::ivec4 WindowMin;
+		glm::ivec4 ScrollOffset;
+		glm::ivec4 Resolution;
+		glm::vec4  VoxelSize;
+	};
+
 	struct PhaosShaderBuffer // std140, binding = 7 (PBR pass)
 	{
 		glm::vec4  CenterAndExtent;
@@ -48,6 +63,7 @@ namespace Odysseus
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
 	static Ref<Shader> s_VoxelizeShader;
 	static Ref<UniformBuffer> s_VoxelizeUBO;
+	static Ref<UniformBuffer> s_LightVoxelizeUBO;
 	static Ref<UniformBuffer> s_PhaosUBO;
 
 	static glm::ivec3 ComputeWrap(const glm::ivec3& windowMin)
@@ -60,11 +76,12 @@ namespace Odysseus
 	{
 		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
-		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
+		s_LightVoxelizeUBO = UniformBuffer::Create(sizeof(PhaosLightVoxelizeData), 8, BufferUsageType::DYNAMIC_DRAW);
+		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 9, BufferUsageType::DYNAMIC_DRAW);
 
 		// Create a cube VAO for debugging
 		s_DebugShader = Shader::Create("assets/shaders/phaos_debug.glsl");
-		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 9, BufferUsageType::DYNAMIC_DRAW);
+		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 10, BufferUsageType::DYNAMIC_DRAW);
 
 		float cube[] = { -.5f,-.5f,-.5f,  .5f,-.5f,-.5f,  .5f,.5f,-.5f,  -.5f,.5f,-.5f,
 				 -.5f,-.5f, .5f,  .5f,-.5f, .5f,  .5f,.5f, .5f,  -.5f,.5f, .5f };
@@ -98,16 +115,65 @@ namespace Odysseus
 		}
 	}
 
+	static bool IsMeshInsideLevel(const glm::mat4& transform, const Asset::LocalBounds& localBounds, const PhaosLevel& level)
+	{
+		glm::vec3 worldMin(std::numeric_limits<float>::max());
+		glm::vec3 worldMax(std::numeric_limits<float>::lowest());
+
+		// Transform all 8 corners to handle rotation and negative/non-uniform scale.
+		for (int x = 0; x < 2; ++x)
+		{
+			for (int y = 0; y < 2; ++y)
+			{
+				for (int z = 0; z < 2; ++z)
+				{
+					const glm::vec3 corner(
+						x ? localBounds.Max.x : localBounds.Min.x,
+						y ? localBounds.Max.y : localBounds.Min.y,
+						z ? localBounds.Max.z : localBounds.Min.z
+					);
+
+					const glm::vec3 worldCorner =
+						glm::vec3(transform * glm::vec4(corner, 1.0f));
+
+					worldMin = glm::min(worldMin, worldCorner);
+					worldMax = glm::max(worldMax, worldCorner);
+				}
+			}
+		}
+
+		const glm::vec3 volumeMin =
+			glm::vec3(level.WindowMin) * level.VoxelSize;
+
+		const glm::vec3 volumeMax =
+			(glm::vec3(level.WindowMin) + glm::vec3(float(PhaosGI::Resolution)))
+			* level.VoxelSize;
+
+		// AABB intersection test.
+		return
+			worldMin.x <= volumeMax.x && worldMax.x >= volumeMin.x &&
+			worldMin.y <= volumeMax.y && worldMax.y >= volumeMin.y &&
+			worldMin.z <= volumeMax.z && worldMax.z >= volumeMin.z;
+	}
+
 	void PhaosGI::VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
 	{
-		if (!mesh.RenderData)
+		ODC_PROFILE_SCOPE("PhaosGI VoxelizeMesh");
+
+		if (!mesh.RenderData || !mesh.Mesh)
 		{
-			ODC_CORE_WARN("PhaosGI::VoxelizeMesh: MeshRendererComponent has no RenderData, skipping voxelization.");
+			ODC_CORE_WARN("PhaosGI::VoxelizeMesh: Missing mesh data or RenderData, skipping voxelization.");
 			return;
 		}
+
+		const auto& localBounds = mesh.Mesh->GetLocalBounds();
+
 		auto& vb = mesh.RenderData->GetVertexBuffers()[0];
 		auto& ib = mesh.RenderData->GetIndexBuffer();
 		const uint32_t triCount = ib->GetCount() / 3;
+
+		if (triCount == 0)
+			return;
 
 		s_VoxelizeShader->Bind();
 		vb->BindAsStorage(0);
@@ -115,8 +181,12 @@ namespace Odysseus
 
 		for (uint32_t i = 0; i < LevelCount; ++i)
 		{
-			// TODO: skip the level when the mesh's world AABB doesn't overlap the window
 			const PhaosLevel& level = s_Levels[i];
+
+			// Skip this level if the mesh cannot contribute to its volume.
+			if (!IsMeshInsideLevel(transform, localBounds, level))
+				continue;
+
 			const glm::ivec3 wrap = ComputeWrap(level.WindowMin);
 
 			PhaosVoxelizeData data{};
@@ -127,6 +197,7 @@ namespace Odysseus
 			data.Resolution = glm::ivec4(int(Resolution));
 			data.VoxelSize = glm::vec4(level.VoxelSize);
 			data.TriangleCount = glm::uvec4(triCount);
+
 			s_VoxelizeUBO->SetData(0, sizeof(data), &data);
 
 			level.Volume->BindImage(0, true, true);
@@ -136,6 +207,8 @@ namespace Odysseus
 
 	void PhaosGI::DrawPhaos(int activeLevel, float intensity, bool enabled)
 	{
+		ODC_PROFILE_SCOPE("PhaosGI DrawPhaos");
+
 		const int levelIndex = std::clamp(activeLevel, 0, int(LevelCount) - 1);
 		const PhaosLevel& level = s_Levels[levelIndex];
 		const float extent = 0.5f * float(Resolution) * level.VoxelSize;

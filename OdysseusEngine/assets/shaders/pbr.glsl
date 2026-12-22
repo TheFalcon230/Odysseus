@@ -138,7 +138,7 @@ layout (binding = 3) uniform sampler2DArrayShadow u_ShadowMap;
 layout (binding = 4) uniform samplerCubeArrayShadow u_PointShadowMap;
 layout (binding = 31) uniform usampler3D u_PhaosRadiance;
 
-layout(std140, binding = 7) uniform PhaosBuffer
+layout(std140, binding = 8) uniform PhaosBuffer
 {
 	vec4 u_PhaosCenterAndExtent;
 	vec4 u_PhaosSettings; // z = resolution
@@ -226,15 +226,16 @@ void main()
 			++cascadeIndex;
 		float visibility = (u_ShadowSettings.x != 0 && i == u_ShadowSettings.y)
 			? CalculateShadowVisibility(geometricNormal, L, cascadeIndex) : 1.0f;
-		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao * visibility;
+		Lo += (kD * albedo.rgb / PI + specular) * albedo.rgb * radiance * NdotL * ao * visibility;
 	}
 
 	if (u_PhaosSettings.y > 0.5f)
-		Lo += (1.0f - metallic)  * SamplePhaosIrradiance(Pos, N) * u_PhaosSettings.x;
+		Lo += (1.0f - metallic) * SamplePhaosIrradiance(Pos, N) * u_PhaosSettings.x;
 
-	vec3 finalColor = Lo / (Lo + vec3(1.0f));
+	vec3 finalColor = (exp(Lo) - 1.0f) / exp(Lo);
 	FragColor = vec4(pow(finalColor, vec3(1.0f / 2.2f)), albedo.a);
-	//FragColor = vec4(SamplePhaosIrradiance(Pos, N), 1.0) * albedo.rgba * u_PhaosSettings.x;
+	//FragColor = vec4(SamplePhaosIrradiance(Pos, N), 1.0f);
+
 	ID = v_EntityID;
 }
 
@@ -354,7 +355,7 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float voxelSize)
 			float absorbed = prevTransmittance - transmittance;
 
 			radiance += absorbed * voxel.rgb * lodWeight;
-			//transmittance *= 1.0f - opacity;
+			transmittance *= 1.0f - opacity;
 		}
 		else
 			return vec3(0.0f);

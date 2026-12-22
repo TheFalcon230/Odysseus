@@ -1521,6 +1521,7 @@
     <ClInclude Include="vendor\stb_image\stb_image.h">
       <Filter>vendor\stb_image</Filter>
     </ClInclude>
+    <ClInclude Include="src\Odysseus\Debug\Profiler.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Odysseus\Asset\3DMesh.cpp">

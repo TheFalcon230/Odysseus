@@ -666,6 +666,8 @@ namespace Odysseus
 
 	void Renderer2D::ApplySSGI(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, const glm::vec3& cameraPosition, bool debugView, const SSGISettings& settings)
 	{
+		ODC_PROFILE_SCOPE("ApplySSGI");
+
 		const FramebufferSpecification& sceneSpec = sceneFramebuffer.GetSpecification();
 		if (sceneSpec.Width == 0 || sceneSpec.Height == 0)
 			return;

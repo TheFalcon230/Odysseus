@@ -108,18 +108,6 @@ namespace Odysseus
 
 		/*--------------------------------------------------------*/
 
-		struct ProfileResult
-		{
-			const char* Name;
-			float ExecutionTime;
-
-			ProfileResult(const char* name, float time)
-				:ExecutionTime(time), Name(name)
-			{
-
-			}
-		};
-
 		struct ScrollingBuffer
 		{
 			int MaxSize;
@@ -146,7 +134,6 @@ namespace Odysseus
 			}
 		};
 
-		std::vector<ProfileResult> m_ProfileResults;
 
 		glm::vec4 m_SquareColor = { 1.f,1.f,1.f ,1.f };
 	};

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <fstream>
 
+#include "Profiler.h"
+
 #include <thread>
 
 namespace Odysseus
@@ -123,7 +125,8 @@ namespace Odysseus
             Instrumentor::Get().WriteProfile({ m_Name, start, end, threadID });
 
             m_Stopped = true;
-            m_Func({ m_Name, (end - start) * 0.001f });
+			float executionTime = static_cast<float>(end - start) * 0.001f; // Convert microseconds to milliseconds
+            m_Func(ProfileGraphResult{ m_Name, executionTime });
         }
     private:
         const char* m_Name;
@@ -168,7 +171,10 @@ namespace Odysseus
 #if ODC_PROFILE
 #define ODC_PROFILE_BEGIN_SESSION(name, filepath) Odysseus::Instrumentor::Get().BeginSession(name, filepath)
 #define ODC_PROFILE_END_SESSION() Odysseus::Instrumentor::Get().EndSession()
-#define ODC_PROFILE_SCOPE(name) Odysseus::InstrumentationTimer timer##__LINE__(name,[&](ProfileResult profileResult) { m_ProfileResults.push_back(profileResult); })
+#define ODC_PROFILE_SCOPE(name) \
+    Odysseus::InstrumentationTimer timer##__LINE__(name, [](Odysseus::ProfileGraphResult result) { \
+        Odysseus::Profiler::Get().AddResult(result); \
+    })
 #define ODC_PROFILE_FUNCTION() ODC_PROFILE_SCOPE(__FUNCSIG__)
 #else
 #define ODC_PROFILE_BEGIN_SESSION(name, filepath) 

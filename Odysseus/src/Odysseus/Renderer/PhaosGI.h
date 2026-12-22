@@ -11,13 +11,14 @@ namespace Odysseus
 	public:
 		static constexpr uint32_t LevelCount = 5;
 		static uint32_t Resolution;
-		static constexpr float BaseVoxelSize = 1.0f; // 20 cm, doubled at each level
+		static constexpr float BaseVoxelSize = .2f; // 20 cm, doubled at each level
 
 		static void Init();
 		static void Shutdown();
 
 		static void BeginFrame(const glm::vec3& cameraPosition); // snap windows, clear volumes
 		static void VoxelizeMesh(const glm::mat4& transform, MeshRendererComponent& mesh);
+		static void VoxelizeLight(const glm::vec3& position, const glm::vec3& color, float intensity);
 		static void DrawPhaos(int activeLevel, float intensity, bool enabled);
 		static void EndFrame(); // barrier
 

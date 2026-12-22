@@ -13,7 +13,10 @@
 #include <IconsFontAwesome6.h>
 #include <imgui_internal.h>
 
-#define PROFILE_SCOPE(name) InstrumentationTimer timer##__LINE__(name, [&](ProfileResult profileResult) { m_ProfileResults.push_back(profileResult); })
+#define PROFILE_SCOPE(name) \
+    Odysseus::InstrumentationTimer timer##__LINE__(name, [](Odysseus::ProfileGraphResult result) { \
+        Odysseus::Profiler::Get().AddResult(result); \
+    })
 #define PROFILE_FUNCTION() ODC_PROFILE_SCOPE(__FUNCSIG__);
 
 #define ODYSSEUS_DEFAULT_BUTTON_COLOR ImVec4(0.14f, 0.14f, 0.14f, 1.0f)
@@ -112,13 +115,22 @@ namespace Odysseus
 			glm::vec2 viewportSize = vec_ViewportBounds[1] - vec_ViewportBounds[0];
 			my = viewportSize.y - my;
 
+			static glm::ivec2 lastMousePos(-1, -1);
+
+			glm::ivec2 currentMousePos(mx, my);
+
 			int mouseX = (int)mx;
 			int mouseY = (int)my;
 
-			if (mouseX >= 0 && mouseY >= 0 && mouseX < (int)viewportSize.x && mouseY < (int)viewportSize.y)
+			if (currentMousePos != lastMousePos)
 			{
 				int pixelData = m_Framebuffer->ReadPixel(1, mouseX, mouseY);
-				hoveredObject = pixelData == -1 ? Object() : Object((entt::entity)pixelData, activeScene.get());
+
+				hoveredObject = pixelData == -1
+					? Object()
+					: Object((entt::entity)pixelData, activeScene.get());
+
+				lastMousePos = currentMousePos;
 			}
 
 		}
@@ -222,23 +234,38 @@ namespace Odysseus
 			{
 				ImPlot::SetupAxes("Time (s)", "Execution time (ms)", xflags, yflags);
 				ImPlot::SetupAxisLimits(ImAxis_X1, t - 10, t, ImGuiCond_Always);
-				const size_t resultSize = m_ProfileResults.size();
 
 				static std::vector<ScrollingBuffer> sbDatas;
+
+				auto results = Odysseus::Profiler::Get().GetResults();
+				const size_t resultSize = results.size();
 				sbDatas.resize(resultSize);
 
-				for (size_t i = 0; i < resultSize; i++)
+				int i = 0;
+				for (const auto& result : results)
 				{
-					sbDatas[i].AddPoint(t, m_ProfileResults[i].ExecutionTime);
+					sbDatas[i].AddPoint(t, result.ExecutionTime);
 					//ImPlot::SetNextFillStyle(IMPLOT_AUTO_COL, 1.0f);
 					ImPlotSpec spec;
 					spec.Offset = sbDatas[i].Offset;
 					spec.Stride = 2 * sizeof(float);
 					spec.FillAlpha = 0.5f;
-					ImPlot::PlotShaded(m_ProfileResults[i].Name, &sbDatas[i].Data[0].x, &sbDatas[i].Data[0].y, sbDatas[i].Data.size(), 0, spec);
+					ImPlot::PlotShaded(result.Name, &sbDatas[i].Data[0].x, &sbDatas[i].Data[0].y, sbDatas[i].Data.size(), 0, spec);
+					i++;
 				}
 
-				m_ProfileResults.clear();
+				//for (size_t i = 0; i < resultSize; i++)
+				//{
+				//	sbDatas[i].AddPoint(t, m_ProfileResults[i].ExecutionTime);
+				//	//ImPlot::SetNextFillStyle(IMPLOT_AUTO_COL, 1.0f);
+				//	ImPlotSpec spec;
+				//	spec.Offset = sbDatas[i].Offset;
+				//	spec.Stride = 2 * sizeof(float);
+				//	spec.FillAlpha = 0.5f;
+				//	ImPlot::PlotShaded(m_ProfileResults[i].Name, &sbDatas[i].Data[0].x, &sbDatas[i].Data[0].y, sbDatas[i].Data.size(), 0, spec);
+				//}
+
+				//m_ProfileResults.clear();
 				ImPlot::EndPlot();
 			}
 			ImGui::EndChild();
@@ -431,7 +458,7 @@ namespace Odysseus
 					if (bIsPhaosEnabled)
 					{
 						int phaosLevel = PhaosGI::GetDebugLevel();
-						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, 5))
+						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, PhaosGI::LevelCount - 1))
 							PhaosGI::SetDebugLevel(phaosLevel);
 
 						uint32_t phaosResolution = PhaosGI::GetResolution();

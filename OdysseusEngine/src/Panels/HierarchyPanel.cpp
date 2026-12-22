@@ -557,7 +557,7 @@ namespace Odysseus
 			ImGui::ColorEdit4("Color", glm::value_ptr(component.Color)); 
 			ImGui::DragFloat("Intensity", &component.Intensity, 0.1f, 0.1f, 100.0f); 
 			ImGui::Checkbox("Use Temperature", &component.bUseTemperature);
-			ImGui::DragInt("Temperature", &component.Temperature, 100.0f, 1000.0f, 40000.0f);
+			ImGui::DragInt("Temperature", &component.Temperature, 100, 1000, 40000);
 		});
 
 		DrawComponent<DirectionalLightComponent>("Directional Light", object, [](auto& component)
@@ -565,7 +565,7 @@ namespace Odysseus
 			ImGui::ColorEdit4("Color", glm::value_ptr(component.Color));
 			ImGui::DragFloat("Intensity", &component.Intensity, 0.1f, 0.1f, 100.0f);
 			ImGui::Checkbox("Use Temperature", &component.bUseTemperature);
-			ImGui::DragInt("Temperature", &component.Temperature, 100.0f, 1000.0f, 40000.0f);
+			ImGui::DragInt("Temperature", &component.Temperature, 100, 1000, 40000);
 		});
 
 		DrawComponent<CameraComponent>("Camera", object, [](CameraComponent& component)

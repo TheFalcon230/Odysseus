@@ -373,6 +373,7 @@ namespace Odysseus
 		//Get all the cameras in the scene
 		Camera* mainCamera = nullptr;
 		float mainCameraFarClip = 0.0f;
+		TransformComponent* mainCameraTransform = nullptr;
 		glm::mat4 cameraTransform;
 		{
 			auto group = registry.group<TransformComponent, CameraComponent>();
@@ -385,6 +386,7 @@ namespace Odysseus
 					mainCameraFarClip = camera.Camera.GetProjectionType() == SceneCamera::EProjectionType::Perspective
 						? camera.Camera.GetPerspectiveFarClip() : camera.Camera.GetOrthographicFarClip();
 					cameraTransform = transform.Transform();
+					mainCameraTransform = &transform;
 					break;
 				}
 			}
@@ -421,6 +423,16 @@ namespace Odysseus
 			}
 
 			auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
+
+			PhaosGI::BeginFrame(mainCameraTransform->Position);
+			for (auto entity : MeshView)
+			{
+				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
+				PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
+			}
+			PhaosGI::EndFrame();
+
+
 			for (auto entity : MeshView)
 			{
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
@@ -442,6 +454,8 @@ namespace Odysseus
 
 	void Scene::UpdateEditor(Timestep time, EditorCamera& camera)
 	{
+		ODC_PROFILE_SCOPE("Update scene editor");
+
 
 		// 1. Shadow/depth pass
 		Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Shadow);
@@ -455,8 +469,6 @@ namespace Odysseus
 		Renderer2D::BeginScene(camera);
 		Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Geometry);
 
-
-		PhaosGI::DrawDebug();
 
 		auto PointLightView = registry.view<TransformComponent, PointLightComponent>();
 		for (auto entity : PointLightView)
@@ -475,22 +487,28 @@ namespace Odysseus
 
 		auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
 		
-		
-
-		PhaosGI::BeginFrame(camera.GetPosition());
-		for (auto entity : MeshView)
 		{
-			auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
-			PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
-		}
-		PhaosGI::EndFrame();
+			ODC_PROFILE_SCOPE("PhaosGI Rendering");
+			PhaosGI::BeginFrame(camera.GetPosition());
+			for (auto entity : MeshView)
+			{
+				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
+				PhaosGI::VoxelizeMesh(transform.Transform(), mesh);
+			}
+			PhaosGI::EndFrame();
 
-		PhaosGI::DrawPhaos(5, .3f, true);
+			for (int i = 0; i < PhaosGI::LevelCount; i++)
+			{
+				PhaosGI::DrawPhaos(i, .35f, true);
+			}
 
-		for (auto entity : MeshView)
-		{
-			auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
-			Renderer2D::DrawMesh(transform.Transform(), mesh, (int)entity);
+			for (auto entity : MeshView)
+			{
+				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
+				Renderer2D::DrawMesh(transform.Transform(), mesh, (int)entity);
+			}
+
+			PhaosGI::DrawDebug();
 		}
 
 		Renderer2D::EndRenderPass(Renderer2D::RenderPass::Geometry);

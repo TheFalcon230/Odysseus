@@ -10,7 +10,7 @@ layout(std140, binding = 0) uniform CameraBuffer
 	vec4 u_CameraPosition;
 };
 
-layout(std140, binding = 8) uniform PhaosDebugBuffer
+layout(std140, binding = 9) uniform PhaosDebugBuffer
 {
 	ivec4 u_WindowMin;
 	ivec4 u_ScrollOffset;
