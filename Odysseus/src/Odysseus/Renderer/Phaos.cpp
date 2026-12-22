@@ -3,10 +3,12 @@
 
 #include "Odysseus/Renderer/PhaosGI.h"
 #include "Odysseus/Renderer/PhaosVoxelRepresentation.h"
+#include "Odysseus/Renderer/PhaosVoxelRadianceSystem.h"
 
 namespace Odysseus
 {
 	static PhaosVoxelRepresentation s_SceneRepresentation;
+	static PhaosVoxelRadianceSystem s_RadianceSystem;
 	void Phaos::Init()
 	{
 		s_SceneRepresentation.Init();
@@ -29,22 +31,22 @@ namespace Odysseus
 
 	void Phaos::UpdateDirectLighting()
 	{
-		PhaosGI::InjectDirectLighting();
+		s_RadianceSystem.UpdateDirectLighting();
 	}
 
 	void Phaos::UpdateIndirectLighting(uint32_t bounceCount)
 	{
-		PhaosGI::PropagateIndirectLighting(bounceCount);
+		s_RadianceSystem.UpdateIndirectLighting(bounceCount);
 	}
 
 	void Phaos::BindForRendering(float intensity, bool enabled)
 	{
-		PhaosGI::DrawPhaos(intensity, enabled);
+		s_RadianceSystem.BindForRendering(intensity, enabled);
 	}
 
 	void Phaos::EndFrame()
 	{
-		s_SceneRepresentation.EndFrame();
+		s_RadianceSystem.EndFrame();
 	}
 
 	void Phaos::DrawDebug()
