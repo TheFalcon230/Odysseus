@@ -1,8 +1,6 @@
 // Stable Phaos shader evaluation contract.
-// This backend implementation currently evaluates radiance from voxel clipmaps.
-// Renderer materials call only IsPhaosEnabled, GetPhaosIntensity and
-// EvaluatePhaosIrradiance; representation-specific sampling stays encapsulated here.
-
+// Renderer materials call only these functions. The current backend's voxel
+// clipmap sampling implementation is isolated in this shader module.
 layout (binding = 31) uniform sampler3D u_PhaosRadiance[5];
 
 layout(std140, binding = 8) uniform PhaosBuffer
