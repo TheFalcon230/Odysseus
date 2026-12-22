@@ -61,11 +61,11 @@ namespace Odysseus
 
 					std::ostringstream includeContents;
 					includeContents << includeFile.rdbuf();
-					output << ExpandIncludes(includeContents.str(), includePath, includeStack) << '\\n';
+					output << ExpandIncludes(includeContents.str(), includePath, includeStack) << '\n';
 				}
 				else
 				{
-					output << line << '\\n';
+					output << line << '\n';
 				}
 			}
 			includeStack.erase(normalizedPath);
