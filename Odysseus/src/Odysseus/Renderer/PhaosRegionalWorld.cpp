@@ -179,13 +179,34 @@ namespace Odysseus
 		std::vector<PhaosRegionalBrick*> candidates;
 		candidates.reserve(m_Bricks.size());
 
+		// Keep recently visited bricks resident instead of treating the camera's
+		// current request set as the lifetime of world GI. Recycle only expired
+		// entries, or use LRU eviction when new work is blocked by pool pressure.
+		constexpr uint64_t RetentionFrames = 300;
+		bool hasWaitingRequests = false;
+		for (const auto& pair : m_Bricks)
+		{
+			if (pair.second.State == PhaosRegionalBrickState::Requested
+				&& m_Desired.find(pair.first) != m_Desired.end())
+			{
+				hasWaitingRequests = true;
+				break;
+			}
+		}
+		const bool poolPressure = hasWaitingRequests && m_Pool.GetFreeCount() <= 8;
+
 		for (auto& pair : m_Bricks)
 		{
 			PhaosRegionalBrick& brick = pair.second;
 			if (m_Desired.find(pair.first) == m_Desired.end())
 			{
 				if (brick.Handle.IsValid() && brick.State != PhaosRegionalBrickState::EvictionPending)
-					brick.State = PhaosRegionalBrickState::EvictionPending;
+				{
+					const uint64_t age = m_FrameIndex >= brick.LastTouchedFrame
+						? m_FrameIndex - brick.LastTouchedFrame : 0;
+					if (age >= RetentionFrames || poolPressure)
+						brick.State = PhaosRegionalBrickState::EvictionPending;
+				}
 				else if (!brick.Handle.IsValid() && (brick.State == PhaosRegionalBrickState::Requested
 					|| brick.State == PhaosRegionalBrickState::Dirty))
 					brick.State = PhaosRegionalBrickState::Unloaded;
@@ -205,6 +226,10 @@ namespace Odysseus
 				&& b->State != PhaosRegionalBrickState::EvictionPending) return true;
 			if (b->State == PhaosRegionalBrickState::EvictionPending
 				&& a->State != PhaosRegionalBrickState::EvictionPending) return false;
+			if (a->State == PhaosRegionalBrickState::EvictionPending
+				&& b->State == PhaosRegionalBrickState::EvictionPending
+				&& a->LastTouchedFrame != b->LastTouchedFrame)
+				return a->LastTouchedFrame < b->LastTouchedFrame;
 			if (a->DistanceSquared != b->DistanceSquared)
 				return a->DistanceSquared < b->DistanceSquared;
 			if (a->Coordinate.LOD != b->Coordinate.LOD)
