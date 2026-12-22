@@ -16,7 +16,6 @@ layout(std140, binding = 9) uniform PhaosDebugBuffer
 	ivec4 u_ScrollOffset;
 	ivec4 u_Resolution;
 	vec4  u_VoxelSize;
-	vec4  u_LevelColor;
 };
 
 layout(binding = 0) uniform usampler3D u_Volume;
@@ -49,7 +48,7 @@ void main()
 	                                : vec3(0, 0, sign(a_Position.z));
 	float shade = 0.6 + 0.4 * max(dot(n, normalize(vec3(0.4, 0.8, 0.3))), 0.0);
 
-	vec3 albedo = mix(unpackUnorm4x8(texel).rgb, u_LevelColor.rgb, 0.25);
+	vec3 albedo = unpackUnorm4x8(texel).rgb;
 	v_Color = vec4(albedo * shade, 1.0);
 	gl_Position = u_ViewProjection * vec4(world, 1.0);
 }
