@@ -188,6 +188,7 @@
     <ClInclude Include="src\Odysseus\Renderer\Framebuffer.h" />
     <ClInclude Include="src\Odysseus\Renderer\GraphicsContext.h" />
     <ClInclude Include="src\Odysseus\Renderer\Phaos.h" />
+    <ClInclude Include="src\Odysseus\Renderer\PhaosWorldCoordinates.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosSceneRepresentation.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosRadianceSystem.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosResourceManager.h" />
