@@ -65,7 +65,7 @@ namespace Odysseus
 	{
 		glm::vec4 CenterAndExtent[PhaosGI::LevelCount];
 		glm::vec4 Settings; // x = intensity, y = enabled (>0.5), z = resolution
-		glm::ivec4 ScrollOffset[PhaosGI::LevelCount]
+		glm::ivec4 ScrollOffset[PhaosGI::LevelCount];
 	};
 
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
