@@ -38,7 +38,7 @@ namespace Odysseus
 		m_BrickUBO = UniformBuffer::Create(sizeof(GpuBrickBuffer), 13, BufferUsageType::DYNAMIC_DRAW);
 		m_DispatchUBO = UniformBuffer::Create(sizeof(DispatchData), 12, BufferUsageType::DYNAMIC_DRAW);
 		m_GpuData = GpuBrickBuffer{};
-		m_GpuData.Settings = glm::ivec4(Capacity, BrickResolution, GridX * BrickResolution, GridY * BrickResolution);
+		m_GpuData.Settings = glm::ivec4(0, BrickResolution, GridX * BrickResolution, GridY * BrickResolution);
 		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
 		return true;
 	}
@@ -75,6 +75,7 @@ namespace Odysseus
 		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
 		m_GpuData.Bricks[slot].OriginAndVoxelSize = glm::vec4(worldOrigin, voxelSize);
 		m_GpuData.Bricks[slot].AtlasOriginAndLOD = glm::ivec4(atlasOrigin, static_cast<int>(lod));
+		m_GpuData.Settings.x = glm::max(m_GpuData.Settings.x, static_cast<int>(slot + 1));
 		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
 		return true;
 	}
@@ -84,6 +85,13 @@ namespace Odysseus
 		if (!IsInitialized() || !IsValidSlot(slot))
 			return;
 		m_GpuData.Bricks[slot] = GpuBrickEntry{};
+		if (static_cast<int>(slot + 1) == m_GpuData.Settings.x)
+		{
+			int lastActive = static_cast<int>(slot) - 1;
+			while (lastActive >= 0 && m_GpuData.Bricks[lastActive].OriginAndVoxelSize.w <= 0.0f)
+				--lastActive;
+			m_GpuData.Settings.x = lastActive + 1;
+		}
 		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
 	}
 
