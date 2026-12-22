@@ -39,6 +39,15 @@ namespace Odysseus
 
 		virtual void SetData(void* data, uint32_t size) = 0;
 
+		uint64_t GetContentRevision() const { return m_ContentRevision; }
+		void MarkContentDirty() { ++m_ContentRevision; }
+
+	protected:
+		void NotifyContentChanged() { ++m_ContentRevision; }
+
+	private:
+		uint64_t m_ContentRevision = 1;
+
 		virtual void Bind(uint32_t slot = 0) const = 0;
 
 		virtual bool IsLoaded() const = 0;
