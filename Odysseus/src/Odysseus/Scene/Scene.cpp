@@ -429,6 +429,7 @@ namespace Odysseus
 			for (auto entity : MeshView)
 			{
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
+				Renderer2D::PrepareMesh(mesh, static_cast<int>(entity));
 				Phaos::SubmitMesh(static_cast<uint32_t>(entity), transform.Transform(), mesh);
 			}
 			Phaos::FinalizeScene();
@@ -498,6 +499,7 @@ namespace Odysseus
 			for (auto entity : MeshView)
 			{
 				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
+				Renderer2D::PrepareMesh(mesh, static_cast<int>(entity));
 				Phaos::SubmitMesh(static_cast<uint32_t>(entity), transform.Transform(), mesh);
 			}
 			Phaos::FinalizeScene();
