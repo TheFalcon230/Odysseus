@@ -33,7 +33,8 @@ namespace Odysseus
 		}
 
 		m_RadianceInjectShader = Shader::Create("assets/shaders/phaosRegionalRadianceInject.glsl");
-		m_BrickUBO = UniformBuffer::Create(sizeof(GpuBrickBuffer), 12, BufferUsageType::DYNAMIC_DRAW);
+		m_BrickUBO = UniformBuffer::Create(sizeof(GpuBrickBuffer), 13, BufferUsageType::DYNAMIC_DRAW);
+		m_DispatchUBO = UniformBuffer::Create(sizeof(DispatchData), 12, BufferUsageType::DYNAMIC_DRAW);
 		m_GpuData = GpuBrickBuffer{};
 		m_GpuData.Settings = glm::ivec4(Capacity, BrickResolution, GridX * BrickResolution, GridY * BrickResolution);
 		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
@@ -48,6 +49,7 @@ namespace Odysseus
 		m_Directional = nullptr;
 		m_RadianceInjectShader = nullptr;
 		m_BrickUBO = nullptr;
+		m_DispatchUBO = nullptr;
 		m_GpuData = GpuBrickBuffer{};
 	}
 
@@ -88,9 +90,11 @@ namespace Odysseus
 
 		const glm::ivec3 atlasOrigin = GetSlotOrigin(slot);
 		m_GpuData.Bricks[slot].OriginAndVoxelSize = glm::vec4(worldOrigin, voxelSize);
-		m_GpuData.Bricks[slot].AtlasOriginAndLOD.w = 0;
-		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
-		m_BrickUBO->Bind();
+		m_DispatchData.AtlasOrigin = glm::ivec4(atlasOrigin, 0);
+		m_DispatchData.BrickOriginSize = glm::vec4(worldOrigin, voxelSize);
+		m_DispatchData.BrickSettings = glm::ivec4(int(BrickResolution), 0, 0, 0);
+		m_DispatchUBO->SetData(0, sizeof(m_DispatchData), &m_DispatchData);
+		m_DispatchUBO->Bind();
 		m_RadianceInjectShader->Bind();
 		m_Albedo->Bind(0);
 		m_Normals->Bind(1);
