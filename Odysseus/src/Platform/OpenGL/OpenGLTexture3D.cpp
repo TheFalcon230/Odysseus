@@ -129,7 +129,7 @@ namespace Odysseus
 			&& z <= m_Specification.Depth && depth <= m_Specification.Depth - z,
 			"Texture3D upload region is out of bounds");
 		// R8 uploads may have rows that are not four-byte aligned. Preserve the
-		// caller's unpack state and force tightly-packed rows for this upload.
+		// caller's unpack alignment and force tightly-packed rows for this upload.
 		GLint previousUnpackAlignment = 4;
 		glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousUnpackAlignment);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
