@@ -384,7 +384,23 @@ namespace Odysseus
 
 	void PhaosGI::SetResolution(uint32_t resolution)
 	{
+		resolution = std::max(16u, std::min(resolution, 512u));
+		if (Resolution == resolution)
+			return;
+
+		const bool rebuildScene = s_SceneResourcesInitialized;
+		const bool rebuildRadiance = s_RadianceResourcesInitialized;
+		if (rebuildRadiance)
+			ShutdownRadianceResources();
+		if (rebuildScene)
+			ShutdownSceneResources();
+
 		Resolution = resolution;
+
+		if (rebuildScene)
+			InitSceneResources();
+		if (rebuildRadiance)
+			InitRadianceResources();
 	}
 
 	uint32_t PhaosGI::GetResolution()
@@ -394,7 +410,7 @@ namespace Odysseus
 
 	void PhaosGI::SetDebugLevel(int level)
 	{
-		s_DebugLevel = level;
+		s_DebugLevel = std::max(0, std::min(level, static_cast<int>(LevelCount)));
 	}
 
 	int PhaosGI::GetDebugLevel()
