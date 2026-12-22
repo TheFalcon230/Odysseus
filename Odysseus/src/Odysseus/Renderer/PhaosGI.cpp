@@ -675,6 +675,7 @@ namespace Odysseus
 		{
 			const PhaosLevel& level = s_Levels[levelIndex];
 			(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31 + levelIndex);
+			level.DirectionalVolume->Bind(36 + levelIndex);
 		}
 	}
 
