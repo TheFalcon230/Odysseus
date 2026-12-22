@@ -1,119 +1,127 @@
-# Phaos Milestone 4 — Large-World GI Design
+# Phaos Milestone 4 — Large-World GI
 
 ## Goal
-Extend Phaos from fixed camera-centred clipmaps into a hybrid system covering a streamed 10 km × 10 km world area (5 km radius), without allocating a dense volume for the entire world.
-The existing five clipmaps remain the near-field high-detail representation throughout this milestone. Regional data is introduced alongside them and must not replace the current path until residency, radiance generation, and transitions are validated.
 
-## Architecture
-- **Near field:** existing five 128³ clipmaps retain high-frequency geometry and responsive lighting near the camera.
-- **Regional field:** sparse, independently resident regions own bounded voxel-brick data and coarse radiance.
-- **GPU pool:** a fixed-capacity allocator maps logical brick coordinates to physical GPU slots. Logical identity never depends on physical slot identity.
-- **Streaming:** CPU residency decisions prioritise regions by camera distance, visibility/relevance, and update urgency. Upload and eviction obey explicit budgets.
-- **Lighting:** resident regional data updates incrementally. Distant radiance is coarser than near-field geometry.
-- **Composition:** near-field clipmap GI and regional GI blend over a defined overlap band. Missing regional data falls back gracefully.
+Extend Phaos from five camera-centred clipmaps into a hybrid near-field / regional GI system for an approximately 10 km × 10 km open-world area. The implementation uses sparse, camera-prioritised regional bricks; it does not allocate a dense world-sized voxel volume.
 
-## Coordinate contract — Step 4.1
-1. Authoritative world positions and region origins use double precision on the CPU.
-2. Region identity uses signed 64-bit integer coordinates; negative world coordinates are valid.
-3. Region lookup uses mathematical floor, not truncation toward zero.
-4. Local positions are computed relative to a region origin in double precision.
-5. GPU-facing positions are camera-relative floats. Subtraction occurs in double precision before conversion.
-6. Absolute large-world coordinates are never uploaded directly as float transforms.
-7. Region size is fixed at 256 metres as a spatial partitioning constant. It does not define brick size, voxel resolution, or LOD; those are decided in step 4.2.
+The five existing clipmaps remain the high-detail near-field representation. Regional GI is additive and is sampled by the same PBR cone-tracing contract.
 
-PhaosWorldCoordinates.h provides the shared contract. Existing clipmap APIs still use their current float camera position during this transitional step; migrating scene submission is deferred until the regional data model is ready.
+## Coordinate and brick model
 
-## Step 4.2 — Regional brick data model
-Define logical region/brick coordinates, brick dimensions, LOD identity, bounds, and stable logical keys. Separate logical identity from physical GPU pool slots.
-
-## Step 4.3 — GPU brick allocator
-Implement a bounded pool, free-list allocation, generation counters, slot reuse safety, and GPU metadata. Pool exhaustion must be explicit and must never silently alias live bricks.
-
-## Step 4.4 — Regional streaming
-Track desired and resident regions, prioritise work around the camera, budget uploads and evictions, and preserve the near-field clipmap fallback while regional data streams.
-
-## Step 4.5 — Incremental regional GI
-Update only changed resident bricks. Geometry/material edits, object movement/removal, and region eviction must invalidate affected regional radiance without stale contributions.
-
-## Step 4.6 — Distant GI and transitions
-Add coarse distant radiance and a defined overlap/blending policy with near-field clipmaps. Transitions remain stable when regional data is unavailable or changes residency.
-
-## Step 4.7 — Adaptive scheduler and validation
-Add per-frame work budgets, profiling, stress tests, and diagnostics for residency, pool pressure, upload cost, radiance update cost, and transition quality.
-
-## Non-goals
-- No dense 10 km voxel volume.
-- No immediate removal of the current clipmaps.
-- No assumption that every region inside the 5 km radius must be fully resident simultaneously.
-- No production-readiness claim until pool pressure, memory, update latency, and transitions are measured in the running engine.
-
-## Step 4.1 validation
-- [ ] Region coordinates are stable at positive and negative positions.
-- [ ] Exact region boundaries map consistently.
-- [ ] Local coordinates remain in [0, 256) on each axis.
-- [ ] Camera-relative conversion subtracts in double precision before float conversion.
-- [ ] Positions several kilometres from origin produce expected local GPU coordinates relative to the camera.
-- [ ] Existing clipmap GI builds and behaves unchanged; the new contract is additive.
-## Implemented foundation — Steps 4.2 to 4.7
-
-### 4.2 Regional brick data model
-- Logical brick identity is signed 64-bit XYZ plus an 8-bit LOD.
+- CPU logical brick coordinates use signed 64-bit XYZ plus an 8-bit LOD.
+- Brick mapping uses mathematical floor, including for negative world coordinates.
 - Brick resolution is 32³.
-- LOD 0 uses 1 metre voxels (32 metre bricks); each LOD doubles voxel and brick size.
-- Brick identity is independent of physical pool slot identity.
-- Mapping uses floor, including for negative world positions.
+- LOD0 starts at 1 m voxels / 32 m bricks; each LOD doubles both dimensions.
+- LOD4 is 16 m voxels / 512 m bricks.
+- LOD5 is 32 m voxels / 1,024 m bricks and provides the far-field coverage tier.
+- CPU region origins are calculated in double precision, then converted to float for current GPU scene submission.
+- Existing object transforms and mesh world bounds still use float coordinates. Full double-precision scene transforms and camera-relative mesh submission are not yet integrated.
 
-### 4.3 Bounded brick pool
-- Fixed-capacity CPU-side slot allocator with a free list.
-- Repeated allocation of the same logical brick returns its existing handle.
-- Release increments a generation counter. Old handles cannot resolve after slot reuse.
-- Pool exhaustion returns an invalid handle; it never silently overwrites another brick.
-- This is the allocator contract for GPU storage, not yet a GPU texture/SSBO allocator.
+## GPU atlas
 
-### 4.4 Residency and streaming scheduler
-- PhaosRegionalWorld tracks requested, resident, dirty, and eviction-pending bricks.
-- Callers submit desired bricks and squared camera distance.
-- BuildWork returns bounded request, upload, dirty-update, and eviction work lists.
-- Renderer-thread code is expected to consume the work lists and call completion methods only after the relevant operation succeeds.
-- No worker threads or asynchronous asset IO are started by this CPU scheduler.
+PhaosRegionalAtlas owns a fixed 128-slot atlas. Each physical slot stores one 32³ brick. The atlas is laid out as 4 × 4 × 8 bricks (128 × 128 × 256 texels).
 
-### 4.5 Incremental regional update contract
-- Content revisions are tracked per logical brick.
-- Dirty bricks are separated from newly requested bricks.
-- Dirty updates are budgeted independently from uploads.
-- The scheduler provides the invalidation/work contract; regional voxelisation and radiance compute kernels are not yet implemented.
+Per-voxel resources:
+- R32UI albedo/occupancy.
+- R32UI packed surface normals.
+- RGBA16F direct radiance.
+- RGBA16F one-bounce indirect radiance.
+- RGBA16F first-order directional radiance moment.
 
-### 4.6 Distant GI and transition policy
-- The design retains the existing clipmaps as the only active GI representation.
-- Regional bricks currently have no radiance texture and are not sampled by the PBR shader.
-- Therefore there is not yet a visual distant-GI contribution or clipmap-to-region blend. This remains a required GPU integration task, not something claimed complete by the CPU residency framework.
+The five atlas volumes use approximately 128 MiB before driver overhead. The 128-slot capacity is a bounded working set, not a claim that every possible world brick is resident simultaneously.
 
-### 4.7 Adaptive work budgets and diagnostics
-- Per-frame budgets independently cap requests, uploads, dirty updates, and evictions.
-- Stats expose desired/resident/dirty counts, pool capacity/free slots, and deferred request/update counts.
-- The returned work lists are prioritised by eviction class and distance; equal-distance ties are not guaranteed stable across hash-map iteration.
-- GPU timings, streaming latency, and runtime stress measurements remain to be added once the GPU backend is connected.
+CPU handles retain generation counters. Eviction clears the corresponding GPU slot and removes its shader-table entry before the CPU slot is released. OpenGL command ordering on the renderer context serialises clear and subsequent reuse; asynchronous upload fences are not implemented yet.
 
-## Integration boundary and validation status
+## Runtime coverage and streaming
 
-PhaosRegionalWorld.h/.cpp is a renderer-independent CPU subsystem added to the engine project. It is not yet owned by the Phaos frame lifecycle and does not issue GPU commands. Existing clipmap GI code and PBR bindings are intentionally unchanged.
+At each Phaos frame:
+- Request a 10 × 10 LOD5 grid centred on the camera (100 coarse bricks).
+- Request a 3 × 3 LOD4 transition ring (9 finer bricks).
+- The desired working set is therefore 109 bricks, within the 128-slot pool.
+- The current coverage uses one vertical brick layer at each LOD. It is intended for broad terrain/world coverage around the camera, not arbitrary multi-kilometre vertical stacks.
+- Scheduler budgets currently allow up to 4 new uploads, 4 dirty rebuilds, and 8 evictions per frame.
+- Work is prioritised by eviction state, camera distance, LOD, and deterministic coordinate tie-breaks.
+- Resident regional lighting refreshes up to 8 bricks per frame so moving lights eventually update without revoxelizing unchanged geometry.
 
-This is the safe first regional infrastructure pass. It establishes coordinate, identity, allocation, residency, and scheduling contracts without pretending that 10 km regional GI is already rendered. The next integration pass must connect:
-1. scene bounds and object revisions to logical brick dirtying;
-2. the CPU slot allocator to GPU brick textures/buffers and upload fences;
-3. regional voxelisation and radiance updates to the work queues;
-4. distant radiance sampling and overlap blending to the PBR path;
-5. scheduler stats to the Phaos debugger/profiler.
+This is renderer-side residency over currently submitted scene meshes. It does not yet load scene assets or terrain data asynchronously from world-region files; that remains the responsibility of the engine's world/asset streaming layer.
 
-## Validation checklist
-- [ ] Compile Debug, Release, and Dist configurations.
-- [ ] Test region and brick mapping around zero and negative boundaries.
-- [ ] Test LOD brick sizes and stable logical identity.
-- [ ] Allocate to capacity, verify exhaustion, release, and verify generation changes on reuse.
-- [ ] Verify duplicate allocation returns the same live handle.
-- [ ] Verify per-frame work budgets are never exceeded.
-- [ ] Verify dirty revisions survive deferred scheduling.
-- [ ] Verify eviction never releases a brick still requested for the current frame.
-- [ ] Integrate GPU storage and validate no stale data after slot reuse.
-- [ ] Validate regional/clipmap blending in a multi-kilometre test scene.
-- [ ] Profile memory, upload latency, update cost, and frame-time impact on target hardware.
+## Geometry and incremental updates
+
+phaosRegionalVoxelize.glsl voxelizes mesh triangles into the physical atlas slot, preserving albedo texture sampling, vertex colour, tiling, and material tint.
+
+- New resident bricks are cleared and voxelized from every submitted mesh intersecting the brick.
+- Transform, mesh, material, and tracked texture revision changes dirty the previous and current bounds.
+- Removed objects dirty their previous bounds.
+- Dirty bricks are rebuilt from all currently submitted intersecting meshes, preserving overlapping static contributions.
+- Static brick geometry persists between frames; unchanged bricks are not revoxelized.
+- Work is bounded by the scheduler's upload and dirty-update budgets.
+
+Large object bounds spanning more than 512 logical bricks at a given LOD are intentionally not expanded into unbounded invalidation work by the current pass.
+
+## Regional lighting
+
+- Direct point and directional lighting is injected into resident bricks.
+- Voxel-space visibility is bounded to the current brick; rays leaving the brick are treated as unoccluded.
+- One diffuse bounce is computed from six neighbouring voxels within the same brick.
+- The bounce pass does not exchange halo voxels with adjacent bricks. Brick-edge bounce discontinuities remain a known limitation.
+- First-order directional radiance currently represents direct outgoing energy; the regional bounce is stored separately and added during PBR sampling.
+- Up to eight resident bricks refresh direct lighting and their one-bounce result per frame. This is a bounded rotating refresh, not an instantaneous all-brick lighting update.
+
+## PBR integration and transitions
+
+phaos_interface.glsl now:
+- Binds regional radiance, directional radiance, and bounce atlases.
+- Reads a fixed-capacity std140 brick table containing world origin, voxel size, atlas offset, and LOD.
+- Selects the finest occupied resident brick containing the sample point.
+- Uses regional radiance when clipmaps do not cover the sample.
+- Blends regional data with clipmap data as the cone footprint approaches the regional voxel scale.
+- Extends cone traversal to 22 steps so rays can reach several kilometres when resident regional bricks cover the path.
+
+The shader currently scans the active brick-table entries for a regional sample. This is intentionally a first functional lookup path; a spatial indirection structure is needed if profiling shows the scan is too expensive. The longer cone traversal and regional lookup require GPU profiling.
+
+## Diagnostics
+
+- PhaosGI::GetRegionalStats() exposes desired, resident, dirty, free-slot, capacity, and deferred-work counts.
+- Regional streaming work has a profiler scope.
+- The existing voxel debugger still displays the near-field clipmaps; a dedicated regional atlas visualisation/debugger panel is not yet implemented.
+
+## Milestone 4 validation checklist
+
+### Build and shader validation
+- [ ] Build Debug, Release, and Dist.
+- [ ] Confirm all regional compute shaders compile on the target OpenGL driver.
+- [ ] Confirm UBO bindings 12–14 and texture bindings 41–43 match the C++ layouts.
+- [ ] Verify the five atlas textures allocate successfully and report no GL errors.
+
+### Coordinate and residency validation
+- [ ] Test negative and positive brick boundaries at LOD4 and LOD5.
+- [ ] Move across multiple 512 m and 1,024 m boundaries.
+- [ ] Verify pool exhaustion defers requests rather than overwriting resident bricks.
+- [ ] Verify eviction/reuse does not leave stale table entries or ghost voxels.
+- [ ] Verify the 109-brick camera working set converges under the upload budget.
+
+### Geometry and lighting validation
+- [ ] Add, move, remove, and modify overlapping objects in a resident brick.
+- [ ] Verify static geometry remains after dirty-region rebuilds.
+- [ ] Verify albedo texture and vertex colour appear correctly at coarse LOD.
+- [ ] Move point and directional lights and observe bounded regional refresh.
+- [ ] Inspect brick-edge bounce discontinuities and quantify their visual impact.
+
+### Large-world and performance validation
+- [ ] Test a 10 km × 10 km scene with representative terrain and structures.
+- [ ] Verify clipmap-to-regional transitions at LOD4/LOD5 boundaries.
+- [ ] Measure the approximately 128 MiB atlas allocation on target hardware.
+- [ ] Profile voxelization, regional direct injection, bounce, table lookup, and 22-step cone tracing.
+- [ ] Stress camera movement and streaming while checking for stale GI and frame-time spikes.
+
+## Current status and remaining limitations
+
+The regional GPU atlas, mesh voxelization, direct lighting, one-bounce lighting, camera-driven residency, dirty-brick rebuilds, bounded light refresh, and PBR sampling/blending are implemented on phaos/development.
+
+Milestone 4 should not be merged until the user validates the build and visual behaviour. In particular, the following are still pending:
+1. Local C++ build and GLSL compile validation.
+2. Runtime visual validation in a multi-kilometre test scene.
+3. GPU performance and memory profiling.
+4. Dedicated regional debugger visualisation.
+5. Double-precision / camera-relative scene transforms for genuinely large absolute world coordinates.
+6. Cross-brick bounce halo exchange and asynchronous world-asset streaming.
