@@ -43,8 +43,11 @@ namespace Odysseus
 		Ref<Texture3D> m_Directional;
 		Ref<Shader> m_RadianceInjectShader;
 		Ref<UniformBuffer> m_BrickUBO;
+		Ref<UniformBuffer> m_DispatchUBO;
+		struct DispatchData { glm::ivec4 AtlasOrigin{0}; glm::vec4 BrickOriginSize{0.0f}; glm::ivec4 BrickSettings{int(BrickResolution), 0, 0, 0}; };
 		struct GpuBrickEntry { glm::vec4 OriginAndVoxelSize{0.0f}; glm::ivec4 AtlasOriginAndLOD{0}; };
 		struct GpuBrickBuffer { glm::ivec4 Settings{0}; GpuBrickEntry Bricks[Capacity]; };
 		GpuBrickBuffer m_GpuData{};
+		DispatchData m_DispatchData{};
 	};
 }
