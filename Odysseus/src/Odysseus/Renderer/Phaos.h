@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <glm/glm.hpp>
 #include "Odysseus/Core/Core.h"
+#include "Odysseus/Renderer/PhaosRegionalWorld.h"
 
 namespace Odysseus
 {
@@ -34,5 +35,6 @@ namespace Odysseus
 		static uint32_t GetLevelCount();
 		static void SetResolution(uint32_t resolution);
 		static uint32_t GetResolution();
+		static PhaosRegionalStats GetRegionalStats();
 	};
 }

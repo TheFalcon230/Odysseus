@@ -189,6 +189,12 @@
     <ClInclude Include="src\Odysseus\Renderer\PhaosVoxelRepresentation.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
+    <ClInclude Include="src\Odysseus\Renderer\PhaosRegionalWorld.h">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Odysseus\Renderer\PhaosRegionalAtlas.h">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClInclude>
     <ClInclude Include="src\Odysseus\Renderer\PhaosGI.h">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClInclude>
@@ -1588,6 +1594,12 @@
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\Framebuffer.cpp">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Odysseus\Renderer\PhaosRegionalWorld.cpp">
+      <Filter>src\Odysseus\Renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Odysseus\Renderer\PhaosRegionalAtlas.cpp">
       <Filter>src\Odysseus\Renderer</Filter>
     </ClCompile>
     <ClCompile Include="src\Odysseus\Renderer\Phaos.cpp">

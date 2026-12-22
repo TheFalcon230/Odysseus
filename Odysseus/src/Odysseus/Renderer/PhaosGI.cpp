@@ -1,11 +1,14 @@
 #include "odcpch.h"
 #include "PhaosGI.h"
 #include "Texture3D.h"
+#include "PhaosRegionalAtlas.h"
+#include "PhaosRegionalWorld.h"
 #include "RenderCommand.h"
 
 #include "Odysseus/Debug/Instrumentor.h"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <limits>
 #include <cstring>
@@ -54,6 +57,17 @@ namespace Odysseus
 		glm::uvec4 TriangleCount;
 		glm::ivec4 MaterialFlags;
 	};
+
+	struct PhaosRegionalVoxelizeData // std140, binding = 14
+	{
+		glm::mat4 Model;
+		glm::vec4 Albedo;
+		glm::vec4 BrickOriginVoxelSize;
+		glm::ivec4 AtlasOrigin;
+		glm::uvec4 TriangleCount;
+		glm::ivec4 MaterialFlags;
+	};
+
 	struct PhaosBounceData // std140, binding = 11
 	{
 		glm::ivec4 WindowMin;
@@ -77,7 +91,16 @@ namespace Odysseus
 	};
 
 	static PhaosLevel s_Levels[PhaosGI::LevelCount];
+	static PhaosRegionalAtlas s_RegionalAtlas;
+	static PhaosRegionalWorld s_RegionalWorld(PhaosRegionalAtlas::Capacity);
+	static uint64_t s_RegionalFrameIndex = 0;
+	static uint32_t s_RegionalLightingCursor = 0;
+	struct PhaosRegionalLightingWork { uint32_t Slot = 0; glm::vec3 Origin{0.0f}; float VoxelSize = 1.0f; };
+	static std::vector<PhaosRegionalLightingWork> s_RegionalPendingLighting;
+	static PhaosWorldPosition s_RegionalCameraPosition(0.0);
 	static Ref<Shader> s_VoxelizeShader;
+	static Ref<Shader> s_RegionalVoxelizeShader;
+	static Ref<UniformBuffer> s_RegionalVoxelizeUBO;
 	static Ref<Shader> s_RadianceInjectShader;
 	static Ref<Shader> s_RadianceBounceShader;
 	static Ref<Shader> s_RadianceTemporalShader;
@@ -222,6 +245,142 @@ namespace Odysseus
 		return submission;
 	}
 
+    static void RequestRegionalCameraCoverage(const glm::vec3& cameraPosition)
+    {
+        s_RegionalCameraPosition = PhaosWorldPosition(cameraPosition);
+        s_RegionalWorld.BeginFrame(s_RegionalCameraPosition, ++s_RegionalFrameIndex);
+        const PhaosBrickCoordinate farCenter = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 5);
+        for (int y = -5; y < 5; ++y)
+        for (int x = -5; x < 5; ++x)
+        {
+            PhaosBrickCoordinate key = farCenter;
+            key.X += x; key.Y += y;
+            const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
+            const PhaosWorldPosition center = origin + PhaosWorldPosition(PhaosBrickLayout::BrickSizeMeters(5) * 0.5);
+            const PhaosWorldPosition delta = center - s_RegionalCameraPosition;
+            s_RegionalWorld.RequestBrick(key, glm::dot(delta, delta));
+        }
+
+        const PhaosBrickCoordinate nearCenter = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 4);
+        for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+        {
+            PhaosBrickCoordinate key = nearCenter;
+            key.X += x; key.Y += y;
+            const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
+            const PhaosWorldPosition center = origin + PhaosWorldPosition(PhaosBrickLayout::BrickSizeMeters(4) * 0.5);
+            const PhaosWorldPosition delta = center - s_RegionalCameraPosition;
+            s_RegionalWorld.RequestBrick(key, glm::dot(delta, delta));
+        }
+    }
+
+    static bool IsInRegionalCameraCoverage(const PhaosBrickCoordinate& key)
+    {
+        if (key.LOD == 5)
+        {
+            const PhaosBrickCoordinate center = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 5);
+            return key.Z == center.Z && key.X >= center.X - 5 && key.X < center.X + 5
+                && key.Y >= center.Y - 5 && key.Y < center.Y + 5;
+        }
+        if (key.LOD == 4)
+        {
+            const PhaosBrickCoordinate center = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 4);
+            return key.Z == center.Z && std::abs(key.X - center.X) <= 1 && std::abs(key.Y - center.Y) <= 1;
+        }
+        return false;
+    }
+
+    static void MarkRegionalBoundsDirty(const PhaosBounds& bounds)
+    {
+        if (!bounds.Valid) return;
+        const PhaosWorldPosition minimum(bounds.Min);
+        const PhaosWorldPosition maximum(
+            std::nextafter(double(bounds.Max.x), -std::numeric_limits<double>::infinity()),
+            std::nextafter(double(bounds.Max.y), -std::numeric_limits<double>::infinity()),
+            std::nextafter(double(bounds.Max.z), -std::numeric_limits<double>::infinity()));
+
+        for (uint8_t lod : { uint8_t(4), uint8_t(5) })
+        {
+            const PhaosBrickCoordinate first = PhaosBrickLayout::ToBrick(minimum, lod);
+            const PhaosBrickCoordinate last = PhaosBrickLayout::ToBrick(maximum, lod);
+            const int64_t sx = last.X - first.X + 1;
+            const int64_t sy = last.Y - first.Y + 1;
+            const int64_t sz = last.Z - first.Z + 1;
+            if (sx <= 0 || sy <= 0 || sz <= 0 || sx * sy * sz > 512) continue;
+
+            for (int64_t z = first.Z; z <= last.Z; ++z)
+            for (int64_t y = first.Y; y <= last.Y; ++y)
+            for (int64_t x = first.X; x <= last.X; ++x)
+            {
+                PhaosBrickCoordinate key{ x, y, z, lod };
+                PhaosRegionalBrick existing;
+                if (!IsInRegionalCameraCoverage(key) && !s_RegionalWorld.TryGetBrick(key, existing))
+                    continue;
+                s_RegionalWorld.MarkDirty(key, s_RegionalFrameIndex);
+            }
+        }
+    }
+
+    static bool SubmissionIntersectsBrick(const PhaosMeshSubmission& submission, const PhaosBrickCoordinate& key)
+    {
+        if (!submission.WorldBounds.Valid) return false;
+        const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
+        const float size = static_cast<float>(PhaosBrickLayout::BrickSizeMeters(key.LOD));
+        PhaosBounds brickBounds;
+        brickBounds.Min = glm::vec3(origin);
+        brickBounds.Max = brickBounds.Min + glm::vec3(size);
+        brickBounds.Valid = true;
+        return Intersects(submission.WorldBounds, brickBounds);
+    }
+
+    static void RebuildRegionalBrick(const PhaosBrickCoordinate& key, uint32_t slot)
+    {
+        const glm::vec3 origin(PhaosBrickLayout::BrickOrigin(key));
+        const float voxelSize = static_cast<float>(PhaosBrickLayout::VoxelSizeMeters(key.LOD));
+        if (!PhaosGI::RegisterRegionalBrick(slot, origin, voxelSize, key.LOD)) return;
+        for (PhaosMeshSubmission& submission : s_FrameSubmissions)
+            if (SubmissionIntersectsBrick(submission, key))
+                PhaosGI::VoxelizeRegionalBrick(slot, origin, voxelSize, submission.Transform, submission.Mesh);
+        s_RegionalPendingLighting.push_back({ slot, origin, voxelSize });
+    }
+
+    static void ProcessRegionalWork()
+    {
+        if (!s_RadianceResourcesInitialized || !s_RegionalAtlas.IsInitialized()) return;
+        ODC_PROFILE_SCOPE("PhaosGI Regional Brick Streaming");
+        const PhaosRegionalStats pressure = s_RegionalWorld.GetStats();
+        PhaosRegionalWorkBudget budget;
+        budget.MaxRequests = 16;
+        budget.MaxUploads = pressure.FreePoolSlots > 32 ? 8u : (pressure.FreePoolSlots > 8 ? 4u : 1u);
+        budget.MaxDirtyUpdates = pressure.DirtyBricks > 24 ? 2u : 4u;
+        budget.MaxEvictions = pressure.FreePoolSlots < 16 ? 12u : 8u;
+        const PhaosRegionalWork work = s_RegionalWorld.BuildWork(budget);
+
+        for (const PhaosBrickCoordinate& key : work.Evictions)
+        {
+            PhaosRegionalBrick brick;
+            if (!s_RegionalWorld.TryGetBrick(key, brick)) continue;
+            if (brick.Handle.IsValid()) PhaosGI::ClearRegionalBrick(brick.Handle.Slot);
+            s_RegionalWorld.CompleteEviction(key);
+        }
+        for (const PhaosBrickCoordinate& key : work.Uploads)
+        {
+            if (!s_RegionalWorld.CompleteUpload(key)) continue;
+            PhaosRegionalBrick brick;
+            if (s_RegionalWorld.TryGetBrick(key, brick) && brick.Handle.IsValid())
+                RebuildRegionalBrick(key, brick.Handle.Slot);
+        }
+        for (const PhaosBrickCoordinate& key : work.DirtyUpdates)
+        {
+            PhaosRegionalBrick brick;
+            if (!s_RegionalWorld.TryGetBrick(key, brick) || !brick.Handle.IsValid()) continue;
+            RebuildRegionalBrick(key, brick.Handle.Slot);
+            s_RegionalWorld.CompleteDirtyUpdate(key);
+        }
+
+
+    }
+
 	static void ClearWrappedRegion(const Ref<Texture3D>& texture, const PhaosDirtyRegion& region)
 	{
 		const int resolution = int(PhaosGI::Resolution);
@@ -271,6 +430,8 @@ namespace Odysseus
 		if (s_SceneResourcesInitialized) return;
 
 		s_VoxelizeShader = Shader::Create("assets/shaders/phaosVoxelize.glsl");
+		s_RegionalVoxelizeShader = Shader::Create("assets/shaders/phaosRegionalVoxelize.glsl");
+		s_RegionalVoxelizeUBO = UniformBuffer::Create(sizeof(PhaosRegionalVoxelizeData), 14, BufferUsageType::DYNAMIC_DRAW);
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
 		s_DebugShader = Shader::Create("assets/shaders/phaos_debug.glsl");
 		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 9, BufferUsageType::DYNAMIC_DRAW);
@@ -310,6 +471,11 @@ namespace Odysseus
 		s_RadianceBounceUBO = UniformBuffer::Create(sizeof(PhaosBounceData), 11, BufferUsageType::DYNAMIC_DRAW);
 		s_RadianceInjectUBO = UniformBuffer::Create(sizeof(PhaosRadianceInjectData), 10, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
+		s_RegionalAtlas.Initialize();
+		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
+		s_RegionalPendingLighting.clear();
+		s_RegionalFrameIndex = 0;
+		s_RegionalLightingCursor = 0;
 
 		Texture3DSpecification spec;
 		spec.Width = spec.Height = spec.Depth = Resolution;
@@ -347,6 +513,11 @@ namespace Odysseus
 		s_RadianceBounceUBO = nullptr;
 		s_RadianceInjectUBO = nullptr;
 		s_PhaosUBO = nullptr;
+		s_RegionalAtlas.Shutdown();
+		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
+		s_RegionalPendingLighting.clear();
+		s_RegionalFrameIndex = 0;
+		s_RegionalLightingCursor = 0;
 		s_RadianceResourcesInitialized = false;
 	}
 
@@ -359,6 +530,8 @@ namespace Odysseus
 			level.NormalVolume = nullptr;
 		}
 		s_VoxelizeShader = nullptr;
+		s_RegionalVoxelizeShader = nullptr;
+		s_RegionalVoxelizeUBO = nullptr;
 		s_VoxelizeUBO = nullptr;
 		s_DebugCubeVA = nullptr;
 		s_DebugShader = nullptr;
@@ -379,6 +552,7 @@ namespace Odysseus
 	void PhaosGI::BeginFrame(const glm::vec3& cameraPosition)
 	{
 		if (!s_SceneResourcesInitialized) return;
+		RequestRegionalCameraCoverage(cameraPosition);
 		s_FrameSubmissions.clear();
 		for (auto& regions : s_DirtyRegions)
 			regions.clear();
@@ -495,6 +669,19 @@ namespace Odysseus
 				for (uint32_t level = 0; level < LevelCount; ++level)
 					AddDirtyRegion(level, current.WorldBounds);
 		}
+        for (const auto& pair : s_CachedSubmissions)
+        {
+            auto current = std::find_if(s_FrameSubmissions.begin(), s_FrameSubmissions.end(),
+                [&pair](const PhaosMeshSubmission& item) { return item.ObjectId == pair.first; });
+            if (current == s_FrameSubmissions.end() || HasSubmissionChanged(pair.second, *current))
+                MarkRegionalBoundsDirty(pair.second.WorldBounds);
+        }
+        for (const PhaosMeshSubmission& current : s_FrameSubmissions)
+        {
+            auto cached = s_CachedSubmissions.find(current.ObjectId);
+            if (cached == s_CachedSubmissions.end() || HasSubmissionChanged(cached->second, current))
+                MarkRegionalBoundsDirty(current.WorldBounds);
+        }
 
 		bool hasDirtyWork = false;
 		for (const auto& regions : s_DirtyRegions)
@@ -536,6 +723,7 @@ namespace Odysseus
 			s_CachedSubmissions.emplace(submission.ObjectId, submission);
 
 		s_HasBuiltScene = true;
+		ProcessRegionalWork();
 	}
 
 	static void VoxelizeMeshNow(const glm::mat4& transform, const MeshRendererComponent& mesh, uint32_t levelMask)
@@ -622,6 +810,41 @@ namespace Odysseus
 		RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 		}
+
+        // Geometry work is completed in FinalizeScene, but radiance is injected
+        // here so the current frame's LightBuffer is already bound.
+        std::vector<uint32_t> refreshedSlots;
+        refreshedSlots.reserve(s_RegionalPendingLighting.size() + 8);
+        for (const PhaosRegionalLightingWork& pending : s_RegionalPendingLighting)
+        {
+            InjectRegionalBrickLighting(pending.Slot, pending.Origin, pending.VoxelSize);
+            PropagateRegionalBrickLighting(pending.Slot, pending.Origin, pending.VoxelSize);
+            refreshedSlots.push_back(pending.Slot);
+        }
+        s_RegionalPendingLighting.clear();
+
+        std::vector<PhaosRegionalBrick> resident = s_RegionalWorld.GetResidentBricks();
+        if (!resident.empty())
+        {
+            s_RegionalLightingCursor %= static_cast<uint32_t>(resident.size());
+            uint32_t refreshed = 0;
+            uint32_t visited = 0;
+            while (refreshed < 8 && visited < resident.size())
+            {
+                const PhaosRegionalBrick& brick = resident[s_RegionalLightingCursor];
+                s_RegionalLightingCursor = (s_RegionalLightingCursor + 1) % static_cast<uint32_t>(resident.size());
+                ++visited;
+                if (!brick.Handle.IsValid()
+                    || std::find(refreshedSlots.begin(), refreshedSlots.end(), brick.Handle.Slot) != refreshedSlots.end())
+                    continue;
+                const glm::vec3 origin(PhaosBrickLayout::BrickOrigin(brick.Coordinate));
+                const float voxelSize = static_cast<float>(PhaosBrickLayout::VoxelSizeMeters(brick.Coordinate.LOD));
+                InjectRegionalBrickLighting(brick.Handle.Slot, origin, voxelSize);
+                PropagateRegionalBrickLighting(brick.Handle.Slot, origin, voxelSize);
+                ++refreshed;
+            }
+        }
+
 	}
 
 	void PhaosGI::PropagateIndirectLighting(uint32_t bounceCount)
@@ -698,12 +921,73 @@ namespace Odysseus
 		}
 		s_PhaosUBO->SetData(0, sizeof(gpuData), &gpuData);
 		s_PhaosUBO->Bind();
+		s_RegionalAtlas.BindForSampling();
 		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
 		{
 			const PhaosLevel& level = s_Levels[levelIndex];
 			(level.FinalRadianceVolume ? level.FinalRadianceVolume : level.RadianceVolume)->Bind(31 + levelIndex);
 			level.DirectionalVolume->Bind(36 + levelIndex);
 		}
+	}
+
+	void PhaosGI::PropagateRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
+	{
+		s_RegionalAtlas.PropagateIndirectLighting(slot, worldOrigin, voxelSize);
+	}
+
+	void PhaosGI::VoxelizeRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize,
+		const glm::mat4& transform, MeshRendererComponent& mesh)
+	{
+		if (!s_SceneResourcesInitialized || !s_RegionalVoxelizeShader
+			|| !s_RegionalVoxelizeUBO || !s_RegionalAtlas.IsInitialized()
+			|| !mesh.RenderData || !mesh.Mesh || voxelSize <= 0.0f
+			|| !s_RegionalAtlas.IsValidSlot(slot))
+			return;
+
+		auto& vertexBuffer = mesh.RenderData->GetVertexBuffers()[0];
+		auto& indexBuffer = mesh.RenderData->GetIndexBuffer();
+		const uint32_t triangleCount = indexBuffer->GetCount() / 3;
+		if (triangleCount == 0)
+			return;
+
+		PhaosRegionalVoxelizeData data{};
+		data.Model = transform;
+		data.Albedo = mesh.Color;
+		data.BrickOriginVoxelSize = glm::vec4(worldOrigin, voxelSize);
+		data.AtlasOrigin = glm::ivec4(PhaosRegionalAtlas::GetSlotOrigin(slot), 0);
+		data.TriangleCount = glm::uvec4(triangleCount, 0, 0, 0);
+		data.MaterialFlags = glm::ivec4(mesh.Albedo ? 1 : 0, 0, 0, 0);
+		s_RegionalVoxelizeUBO->SetData(0, sizeof(data), &data);
+		s_RegionalVoxelizeUBO->Bind();
+
+		s_RegionalVoxelizeShader->Bind();
+		vertexBuffer->BindAsStorage(0);
+		indexBuffer->BindAsStorage(1);
+		if (mesh.Albedo)
+			mesh.Albedo->Bind(3);
+		s_RegionalAtlas.GetAlbedo()->BindImage(0, true, true);
+		s_RegionalAtlas.GetNormals()->BindImage(1, true, true);
+		RenderCommand::DispatchCompute((triangleCount + 63) / 64, 1, 1);
+		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+	}
+
+	bool PhaosGI::RegisterRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod)
+	{
+		if (!s_RegionalAtlas.ClearSlot(slot)) return false;
+		return s_RegionalAtlas.SetBrick(slot, worldOrigin, voxelSize, lod);
+	}
+
+	bool PhaosGI::ClearRegionalBrick(uint32_t slot)
+	{
+		s_RegionalPendingLighting.erase(std::remove_if(s_RegionalPendingLighting.begin(), s_RegionalPendingLighting.end(),
+			[slot](const PhaosRegionalLightingWork& work) { return work.Slot == slot; }), s_RegionalPendingLighting.end());
+		s_RegionalAtlas.RemoveBrick(slot);
+		return s_RegionalAtlas.ClearSlot(slot);
+	}
+
+	void PhaosGI::InjectRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize)
+	{
+		s_RegionalAtlas.InjectDirectLighting(slot, worldOrigin, voxelSize);
 	}
 
 	void PhaosGI::EndFrame()
@@ -772,5 +1056,10 @@ namespace Odysseus
 	bool PhaosGI::IsDebugEnabled()
 	{
 		return s_DebugEnabled;
+	}
+
+	PhaosRegionalStats PhaosGI::GetRegionalStats()
+	{
+		return s_RegionalWorld.GetStats();
 	}
 }

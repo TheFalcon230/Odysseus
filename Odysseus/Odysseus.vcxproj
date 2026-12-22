@@ -188,6 +188,9 @@
     <ClInclude Include="src\Odysseus\Renderer\Framebuffer.h" />
     <ClInclude Include="src\Odysseus\Renderer\GraphicsContext.h" />
     <ClInclude Include="src\Odysseus\Renderer\Phaos.h" />
+    <ClInclude Include="src\Odysseus\Renderer\PhaosWorldCoordinates.h" />
+    <ClInclude Include="src\Odysseus\Renderer\PhaosRegionalWorld.h" />
+    <ClInclude Include="src\Odysseus\Renderer\PhaosRegionalAtlas.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosSceneRepresentation.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosRadianceSystem.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosResourceManager.h" />
@@ -662,6 +665,8 @@
     <ClCompile Include="src\Odysseus\Renderer\EditorCamera.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\Framebuffer.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\Phaos.cpp" />
+    <ClCompile Include="src\Odysseus\Renderer\PhaosRegionalWorld.cpp" />
+    <ClCompile Include="src\Odysseus\Renderer\PhaosRegionalAtlas.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\PhaosVoxelRepresentation.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\PhaosVoxelRadianceSystem.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\PhaosResourceManager.cpp" />

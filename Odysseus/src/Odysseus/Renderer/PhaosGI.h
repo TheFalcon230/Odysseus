@@ -1,5 +1,6 @@
 #pragma once
 #include "Odysseus/Renderer/Texture3D.h"
+#include "Odysseus/Renderer/PhaosRegionalWorld.h"
 #include "Odysseus/Renderer/Shader.h"
 #include "Odysseus/Renderer/UniformBuffer.h"
 #include "Odysseus/Scene/Components.h"
@@ -26,6 +27,11 @@ namespace Odysseus
 		static void InjectDirectLighting();
 		static void PropagateIndirectLighting(uint32_t bounceCount = 2);
 		static void DrawPhaos(float intensity, bool enabled);
+		static bool RegisterRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, uint32_t lod);
+		static void VoxelizeRegionalBrick(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize, const glm::mat4& transform, MeshRendererComponent& mesh);
+		static bool ClearRegionalBrick(uint32_t slot);
+		static void InjectRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
+		static void PropagateRegionalBrickLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
 		static void EndFrame(); // barrier
 
 		static void SetResolution(uint32_t resolution);
@@ -38,5 +44,6 @@ namespace Odysseus
 
 		static void EnableDebug(bool enable);
 		static bool IsDebugEnabled();
+		static PhaosRegionalStats GetRegionalStats();
 	};
 }

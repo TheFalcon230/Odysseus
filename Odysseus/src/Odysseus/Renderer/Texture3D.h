@@ -23,7 +23,6 @@ namespace Odysseus
 		virtual ~Texture3D() = default;
 
 		virtual const Texture3DSpecification& GetSpecification() const = 0;
-
 		virtual uint32_t GetWidth() const = 0;
 		virtual uint32_t GetHeight() const = 0;
 		virtual uint32_t GetDepth() const = 0;
@@ -32,16 +31,20 @@ namespace Odysseus
 		/// <summary>Bind as a sampled texture (sampler3D) on a texture unit.</summary>
 		virtual void Bind(uint32_t slot = 0) const = 0;
 
-		/// <summary>
-		/// Bind as an image for imageLoad/imageStore/imageAtomic* (the whole volume is bound, layered).
-		/// Atomics require read AND write.
-		/// </summary>
+		/// <summary>Bind the whole volume as an image for image load/store.</summary>
 		virtual void BindImage(uint32_t unit, bool read, bool write, uint32_t mipLevel = 0) const = 0;
 
 		/// <summary>Clear every mip level to zero.</summary>
 		virtual void Clear() = 0;
 		/// <summary>Clear a bounded region of mip level zero.</summary>
 		virtual void ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth) = 0;
+
+		/// <summary>
+		/// Upload tightly-packed texels to a bounded region of mip level zero.
+		/// The source format/type are determined by the texture's ImageFormat.
+		/// </summary>
+		virtual void SetDataRegion(uint32_t x, uint32_t y, uint32_t z,
+			uint32_t width, uint32_t height, uint32_t depth, const void* data) = 0;
 
 		/// <summary>Rebuild the mip chain from level 0 (no-op for integer formats).</summary>
 		virtual void GenerateMips() = 0;
