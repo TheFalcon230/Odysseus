@@ -36,13 +36,13 @@ namespace Odysseus
 		);
 	}
 
-	size_t PhaosBrickCoordinateHash::operator()(const PhaosBrickCoordinate& value) const noexcept
+	std::size_t PhaosBrickCoordinateHash::operator()(const PhaosBrickCoordinate& value) const noexcept
 	{
 		const uint64_t x = MixHash(static_cast<uint64_t>(value.X));
 		const uint64_t y = MixHash(static_cast<uint64_t>(value.Y) + 0x9e3779b97f4a7c15ULL);
 		const uint64_t z = MixHash(static_cast<uint64_t>(value.Z) + 0x3c6ef372fe94f82aULL);
 		const uint64_t lod = MixHash(value.LOD);
-		return static_cast<size_t>(x ^ (y << 1) ^ (z >> 1) ^ lod);
+		return static_cast<std::size_t>(x ^ (y << 1) ^ (z >> 1) ^ lod);
 	}
 
 	PhaosBrickPool::PhaosBrickPool(uint32_t capacity) { Reset(capacity); }
