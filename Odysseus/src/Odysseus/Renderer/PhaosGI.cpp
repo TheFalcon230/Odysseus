@@ -95,6 +95,8 @@ namespace Odysseus
 	static PhaosRegionalWorld s_RegionalWorld(PhaosRegionalAtlas::Capacity);
 	static uint64_t s_RegionalFrameIndex = 0;
 	static uint32_t s_RegionalLightingCursor = 0;
+	struct PhaosRegionalLightingWork { uint32_t Slot = 0; glm::vec3 Origin{0.0f}; float VoxelSize = 1.0f; };
+	static std::vector<PhaosRegionalLightingWork> s_RegionalPendingLighting;
 	static PhaosWorldPosition s_RegionalCameraPosition(0.0);
 	static Ref<Shader> s_VoxelizeShader;
 	static Ref<Shader> s_RegionalVoxelizeShader;
@@ -339,8 +341,7 @@ namespace Odysseus
         for (PhaosMeshSubmission& submission : s_FrameSubmissions)
             if (SubmissionIntersectsBrick(submission, key))
                 PhaosGI::VoxelizeRegionalBrick(slot, origin, voxelSize, submission.Transform, submission.Mesh);
-        PhaosGI::InjectRegionalBrickLighting(slot, origin, voxelSize);
-        PhaosGI::PropagateRegionalBrickLighting(slot, origin, voxelSize);
+        s_RegionalPendingLighting.push_back({ slot, origin, voxelSize });
     }
 
     static void ProcessRegionalWork()
@@ -376,24 +377,7 @@ namespace Odysseus
             s_RegionalWorld.CompleteDirtyUpdate(key);
         }
 
-        // Dynamic lights are refreshed incrementally without revoxelizing
-        // static geometry. This bounds regional lighting work per frame.
-        std::vector<PhaosRegionalBrick> resident = s_RegionalWorld.GetResidentBricks();
-        if (!resident.empty())
-        {
-            s_RegionalLightingCursor %= static_cast<uint32_t>(resident.size());
-            const uint32_t refreshCount = std::min(8u, static_cast<uint32_t>(resident.size()));
-            for (uint32_t i = 0; i < refreshCount; ++i)
-            {
-                const PhaosRegionalBrick& brick = resident[s_RegionalLightingCursor];
-                s_RegionalLightingCursor = (s_RegionalLightingCursor + 1) % static_cast<uint32_t>(resident.size());
-                if (!brick.Handle.IsValid()) continue;
-                const glm::vec3 origin(PhaosBrickLayout::BrickOrigin(brick.Coordinate));
-                const float voxelSize = static_cast<float>(PhaosBrickLayout::VoxelSizeMeters(brick.Coordinate.LOD));
-                PhaosGI::InjectRegionalBrickLighting(brick.Handle.Slot, origin, voxelSize);
-                PhaosGI::PropagateRegionalBrickLighting(brick.Handle.Slot, origin, voxelSize);
-            }
-        }
+
     }
 
 	static void ClearWrappedRegion(const Ref<Texture3D>& texture, const PhaosDirtyRegion& region)
@@ -488,6 +472,7 @@ namespace Odysseus
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
 		s_RegionalAtlas.Initialize();
 		s_RegionalWorld.Reset(PhaosRegionalAtlas::Capacity);
+		s_RegionalPendingLighting.clear();
 		s_RegionalFrameIndex = 0;
 		s_RegionalLightingCursor = 0;
 
@@ -957,6 +942,8 @@ namespace Odysseus
 
 	bool PhaosGI::ClearRegionalBrick(uint32_t slot)
 	{
+		s_RegionalPendingLighting.erase(std::remove_if(s_RegionalPendingLighting.begin(), s_RegionalPendingLighting.end(),
+			[slot](const PhaosRegionalLightingWork& work) { return work.Slot == slot; }), s_RegionalPendingLighting.end());
 		s_RegionalAtlas.RemoveBrick(slot);
 		return s_RegionalAtlas.ClearSlot(slot);
 	}
