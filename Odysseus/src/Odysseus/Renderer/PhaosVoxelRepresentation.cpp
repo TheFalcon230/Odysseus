@@ -20,9 +20,14 @@ namespace Odysseus
 		PhaosGI::BeginFrame(cameraPosition);
 	}
 
-	void PhaosVoxelRepresentation::SubmitMesh(const glm::mat4& transform, MeshRendererComponent& mesh)
+	void PhaosVoxelRepresentation::SubmitMesh(uint32_t objectId, const glm::mat4& transform, MeshRendererComponent& mesh)
 	{
-		PhaosGI::VoxelizeMesh(transform, mesh);
+		PhaosGI::SubmitMesh(objectId, transform, mesh);
+	}
+
+	void PhaosVoxelRepresentation::FinalizeScene()
+	{
+		PhaosGI::FinalizeScene();
 	}
 
 }
