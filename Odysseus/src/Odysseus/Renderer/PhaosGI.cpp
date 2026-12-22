@@ -348,11 +348,12 @@ namespace Odysseus
     {
         if (!s_RadianceResourcesInitialized || !s_RegionalAtlas.IsInitialized()) return;
         ODC_PROFILE_SCOPE("PhaosGI Regional Brick Streaming");
+        const PhaosRegionalStats pressure = s_RegionalWorld.GetStats();
         PhaosRegionalWorkBudget budget;
         budget.MaxRequests = 16;
-        budget.MaxUploads = 4;
-        budget.MaxDirtyUpdates = 4;
-        budget.MaxEvictions = 8;
+        budget.MaxUploads = pressure.FreePoolSlots > 32 ? 8u : (pressure.FreePoolSlots > 8 ? 4u : 1u);
+        budget.MaxDirtyUpdates = pressure.DirtyBricks > 24 ? 2u : 4u;
+        budget.MaxEvictions = pressure.FreePoolSlots < 16 ? 12u : 8u;
         const PhaosRegionalWork work = s_RegionalWorld.BuildWork(budget);
 
         for (const PhaosBrickCoordinate& key : work.Evictions)
