@@ -189,6 +189,8 @@
     <ClInclude Include="src\Odysseus\Renderer\GraphicsContext.h" />
     <ClInclude Include="src\Odysseus\Renderer\Phaos.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosSceneRepresentation.h" />
+    <ClInclude Include="src\Odysseus\Renderer\PhaosRadianceSystem.h" />
+    <ClInclude Include="src\Odysseus\Renderer\PhaosVoxelRadianceSystem.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosVoxelRepresentation.h" />
     <ClInclude Include="src\Odysseus\Renderer\PhaosGI.h" />
     <ClInclude Include="src\Odysseus\Renderer\RenderCommand.h" />
@@ -660,6 +662,7 @@
     <ClCompile Include="src\Odysseus\Renderer\Framebuffer.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\Phaos.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\PhaosVoxelRepresentation.cpp" />
+    <ClCompile Include="src\Odysseus\Renderer\PhaosVoxelRadianceSystem.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\PhaosGI.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\RenderCommand.cpp" />
     <ClCompile Include="src\Odysseus\Renderer\Renderer.cpp" />
