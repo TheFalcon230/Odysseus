@@ -630,6 +630,8 @@ namespace Odysseus
 		ODC_PROFILE_SCOPE("PhaosGI Indirect Radiance Bounces");
 		if (bounceCount == 0)
 			return;
+		// Bound the cost and energy accumulation of the diffuse bounce solver.
+		bounceCount = std::min(bounceCount, 4u);
 
 		for (uint32_t levelIndex = 0; levelIndex < LevelCount; ++levelIndex)
 		{
