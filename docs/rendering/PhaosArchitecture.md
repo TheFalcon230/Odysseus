@@ -63,11 +63,11 @@ Debug views may inspect representation-specific data, but they must be isolated 
 
 ## Milestone 1 implementation sequence
 
-**Progress:** Step 1.1 (Phaos core API) is implemented on `phaos/development` as a compatibility façade. Scene rendering now submits work through `Phaos`; the existing `PhaosGI` backend still performs all voxel and radiance operations. This is an intentional transitional layer, not yet the representation interface described below. The API header depends only on core types, GLM, and a forward declaration of the current mesh submission type.
+**Progress:** Steps 1.1 and 1.2 are implemented on `phaos/development`. Scene rendering submits through `Phaos`, and scene geometry lifecycle/submission is routed through `PhaosSceneRepresentation`. `PhaosVoxelRepresentation` is the first adapter and delegates to the existing `PhaosGI` voxel clipmap implementation. The abstraction is deliberately limited to scene representation responsibilities; direct/indirect radiance processing and debug rendering still call `PhaosGI` and remain coupled pending later steps. The submission contract currently accepts `MeshRendererComponent`, so a backend-neutral scene contribution description remains future work.
 
 
 1. Define and introduce the Phaos core API while preserving the existing `PhaosGI` compatibility entry points.
-2. Define the scene-representation contract and adapt the current voxel clipmap implementation behind it.
+2. **Implemented:** define `PhaosSceneRepresentation` and adapt the current voxel clipmap implementation behind it.
 3. Separate radiance production/consumption from the concrete voxel representation.
 4. Centralize Phaos resource ownership and lifecycle.
 5. Migrate scene and renderer integration to the core API.
