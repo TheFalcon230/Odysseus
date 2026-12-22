@@ -344,6 +344,7 @@ namespace Odysseus
 
     static void ProcessRegionalWork()
     {
+        ODC_PROFILE_SCOPE("PhaosGI Regional Brick Streaming");
         PhaosRegionalWorkBudget budget;
         budget.MaxRequests = 16;
         budget.MaxUploads = 4;
@@ -1008,5 +1009,10 @@ namespace Odysseus
 	bool PhaosGI::IsDebugEnabled()
 	{
 		return s_DebugEnabled;
+	}
+
+	PhaosRegionalStats PhaosGI::GetRegionalStats()
+	{
+		return s_RegionalWorld.GetStats();
 	}
 }
