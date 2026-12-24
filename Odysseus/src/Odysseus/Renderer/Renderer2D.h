@@ -68,6 +68,7 @@ namespace Odysseus
 			int TraceResolutionDivider = 8;
 		};
 
+		static void ApplyAntiAliasing(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, int mode);
 		static void ApplySSGI(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, const glm::vec3& cameraPosition, bool debugView, const SSGISettings& settings);
 
 		static void DrawPointLight(const glm::vec3& position, const glm::vec3& color, float intensity, bool useTemperature, int temperature, int entityID = -1);

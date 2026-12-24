@@ -64,10 +64,11 @@ namespace Odysseus
 		Ref<VertexArray> quadVertexArray;
 		Ref<VertexBuffer> vertexBuffer;
 		Ref<Shader> unlitShader;
-		Ref<Shader> PBRShader, ShadowShader, SSGIShader, SkyAtmosphereShader;
+		Ref<Shader> PBRShader, ShadowShader, SSGIShader, SkyAtmosphereShader, AntiAliasingShader;
 		Ref<Framebuffer> ShadowFramebuffer, SSGISourceFramebuffer, SSGIOutputFramebuffer;
 		Ref<Framebuffer> SSGIRawFramebuffer, SSGIFilterFramebufferA, SSGIFilterFramebufferB;
 		Ref<Framebuffer> SSGIFirstBounceFramebuffer, SSGIHistoryFramebuffer;
+		Ref<Framebuffer> AASourceFramebuffer, AAOutputFramebuffer, AAHistoryFramebuffer;
 		Ref<VertexArray> ShadowSpriteVertexArray, SSGIVertexArray;
 		Ref<VertexBuffer> ShadowSpriteVertexBuffer, SSGIVertexBuffer;
 		Ref<Texture2D> defaultAlbedoTexture, defaultNormalTexture, defaultORMTexture;
@@ -170,6 +171,10 @@ namespace Odysseus
 	static bool s_IsPassActive = false;
 	static glm::mat4 s_PreviousSSGIViewProjection(1.0f);
 	static bool s_SSGIHistoryValid = false;
+	static glm::mat4 s_PreviousAAViewProjection(1.0f);
+	static bool s_AAHistoryValid = false;
+	static uint32_t s_AAHistoryWidth = 0, s_AAHistoryHeight = 0;
+	static int s_PreviousAAMode = 0;
 	static uint32_t s_SSGIHistoryWidth = 0, s_SSGIHistoryHeight = 0;
 	static glm::vec2 defaultTexCoord[] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
 
@@ -442,6 +447,7 @@ namespace Odysseus
 		s_Data.PBRShader = Shader::Create("assets/shaders/pbr.glsl");
 		s_Data.ShadowShader = Shader::Create("assets/shaders/shadow.glsl");
 		s_Data.SSGIShader = Shader::Create("assets/shaders/ssgi.glsl");
+		s_Data.AntiAliasingShader = Shader::Create("assets/shaders/anti_aliasing.glsl");
 		s_Data.SkyAtmosphereShader = Shader::Create("assets/shaders/sky_atmosphere.glsl");
 		s_Data.SSGIVertexArray = VertexArray::Create();
 		float ssgiVertices[] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
@@ -467,6 +473,14 @@ namespace Odysseus
 		s_Data.SSGIFilterFramebufferB = Framebuffer::Create(ssgiGIFFramebufferSpec);
 		s_Data.SSGIFirstBounceFramebuffer = Framebuffer::Create(ssgiGIFFramebufferSpec);
 		s_Data.SSGIHistoryFramebuffer = Framebuffer::Create(ssgiGIFFramebufferSpec);
+
+		FramebufferSpecification aaFramebufferSpec{};
+		aaFramebufferSpec.Width = 1;
+		aaFramebufferSpec.Height = 1;
+		aaFramebufferSpec.Attachments = { FramebufferTextureFormat::RBGA8 };
+		s_Data.AASourceFramebuffer = Framebuffer::Create(aaFramebufferSpec);
+		s_Data.AAOutputFramebuffer = Framebuffer::Create(aaFramebufferSpec);
+		s_Data.AAHistoryFramebuffer = Framebuffer::Create(aaFramebufferSpec);
 
 		FramebufferSpecification shadowFramebufferSpec{};
 		shadowFramebufferSpec.Width = 2048;
@@ -738,6 +752,72 @@ namespace Odysseus
 			s_ShadowResources.PointFaceActive = false;
 			return;
 		}
+	}
+
+	void Renderer2D::ApplyAntiAliasing(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, int mode)
+	{
+		if (mode != 1 && mode != 2)
+		{
+			s_AAHistoryValid = false;
+			s_PreviousAAMode = 0;
+			return;
+		}
+
+		const auto& spec = sceneFramebuffer.GetSpecification();
+		if (spec.Width == 0 || spec.Height == 0)
+			return;
+		const auto resize = [&spec](const Ref<Framebuffer>& framebuffer)
+		{
+			const auto& current = framebuffer->GetSpecification();
+			if (current.Width != spec.Width || current.Height != spec.Height)
+				framebuffer->Resize(spec.Width, spec.Height);
+		};
+		resize(s_Data.AASourceFramebuffer);
+		resize(s_Data.AAOutputFramebuffer);
+		resize(s_Data.AAHistoryFramebuffer);
+
+		if (s_AAHistoryWidth != spec.Width || s_AAHistoryHeight != spec.Height || s_PreviousAAMode != mode)
+		{
+			s_AAHistoryWidth = spec.Width;
+			s_AAHistoryHeight = spec.Height;
+			s_AAHistoryValid = false;
+		}
+		s_PreviousAAMode = mode;
+
+		sceneFramebuffer.CopyColorAttachmentTo(*s_Data.AASourceFramebuffer);
+		s_Data.AASourceFramebuffer->BindColorAttachment(0);
+		sceneFramebuffer.BindDepthAttachment(1);
+		s_Data.AAHistoryFramebuffer->BindColorAttachment(2);
+
+		s_Data.AntiAliasingShader->Bind();
+		s_Data.AntiAliasingShader->SetInt("u_SceneColor", 0);
+		s_Data.AntiAliasingShader->SetInt("u_SceneDepth", 1);
+		s_Data.AntiAliasingShader->SetInt("u_HistoryColor", 2);
+		s_Data.AntiAliasingShader->SetInt("u_Mode", mode);
+		s_Data.AntiAliasingShader->SetInt("u_HistoryValid", mode == 2 && s_AAHistoryValid ? 1 : 0);
+		s_Data.AntiAliasingShader->SetFloat2("u_TexelSize", glm::vec2(1.0f / spec.Width, 1.0f / spec.Height));
+		s_Data.AntiAliasingShader->SetMat4("u_InverseViewProjection", glm::inverse(viewProjection));
+		s_Data.AntiAliasingShader->SetMat4("u_PreviousViewProjection", s_AAHistoryValid ? s_PreviousAAViewProjection : viewProjection);
+
+		RenderCommand::SetBlend(false);
+		RenderCommand::SetDepthTest(false);
+		RenderCommand::SetDepthWrite(false);
+		s_Data.AAOutputFramebuffer->Bind();
+		RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
+		s_Data.AAOutputFramebuffer->Unbind();
+		s_Data.AAOutputFramebuffer->CopyColorAttachmentTo(sceneFramebuffer);
+		if (mode == 2)
+		{
+			s_Data.AAOutputFramebuffer->CopyColorAttachmentTo(*s_Data.AAHistoryFramebuffer);
+			s_AAHistoryValid = true;
+			s_PreviousAAViewProjection = viewProjection;
+		}
+		else
+			s_AAHistoryValid = false;
+
+		RenderCommand::SetDepthWrite(true);
+		RenderCommand::SetDepthTest(true);
+		RenderCommand::SetBlend(true);
 	}
 
 	void Renderer2D::ApplySSGI(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, const glm::vec3& cameraPosition, bool debugView, const SSGISettings& settings)
