@@ -8,6 +8,40 @@
 
 namespace Odysseus
 {
+	namespace
+	{
+		bool IsShadowCasterVisible(const glm::mat4& lightViewProjection, const glm::mat4& model,
+			const glm::vec3& localMin, const glm::vec3& localMax)
+		{
+			glm::vec4 clipCorners[8];
+			int index = 0;
+			for (int x = 0; x < 2; ++x)
+				for (int y = 0; y < 2; ++y)
+					for (int z = 0; z < 2; ++z)
+					{
+						const glm::vec3 corner(
+							x ? localMax.x : localMin.x,
+							y ? localMax.y : localMin.y,
+							z ? localMax.z : localMin.z);
+						clipCorners[index++] = lightViewProjection * model * glm::vec4(corner, 1.0f);
+					}
+
+			const auto allOutside = [&clipCorners](auto predicate)
+			{
+				for (const glm::vec4& corner : clipCorners)
+					if (!predicate(corner))
+						return false;
+				return true;
+			};
+			return !(
+				allOutside([](const glm::vec4& p) { return p.x < -p.w; }) ||
+				allOutside([](const glm::vec4& p) { return p.x > p.w; }) ||
+				allOutside([](const glm::vec4& p) { return p.y < -p.w; }) ||
+				allOutside([](const glm::vec4& p) { return p.y > p.w; }) ||
+				allOutside([](const glm::vec4& p) { return p.z < -p.w; }) ||
+				allOutside([](const glm::vec4& p) { return p.z > p.w; }));
+		}
+	}
 
 	Scene::Scene()
 	{
@@ -360,17 +394,29 @@ namespace Odysseus
 			for (uint32_t face = 0; face < 6; ++face)
 			{
 				const glm::mat4 faceView = glm::lookAt(lightPosition, lightPosition + faceDirections[face], faceUps[face]);
-				Renderer2D::BeginPointShadowFace(pointProjection * faceView, lightPosition, pointShadowFarPlane, pointLightIndex, face, pointShadowResolution);
+				const glm::mat4 faceViewProjection = pointProjection * faceView;
+				Renderer2D::BeginPointShadowFace(faceViewProjection, lightPosition, pointShadowFarPlane, pointLightIndex, face, pointShadowResolution);
+
+				// Use the same conservative world-bounds test for point faces as for
+				// directional cascades, avoiding submissions outside this face frustum.
 				for (auto entity : sprites)
 				{
 					const auto [transform, sprite] = sprites.get<TransformComponent, SpriteRendererComponent>(entity);
 					(void)sprite;
-					Renderer2D::DrawSpriteShadow(transform.Transform());
+					const glm::mat4 model = transform.Transform();
+					if (IsShadowCasterVisible(faceViewProjection, model,
+						glm::vec3(-0.5f, -0.5f, 0.0f), glm::vec3(0.5f, 0.5f, 0.0f)))
+						Renderer2D::DrawSpriteShadow(model);
 				}
 				for (auto entity : meshes)
 				{
 					const auto [transform, meshRenderer] = meshes.get<TransformComponent, MeshRendererComponent>(entity);
-					Renderer2D::DrawMeshShadow(transform.Transform(), meshRenderer, static_cast<int>(entity));
+					if (!meshRenderer.Mesh)
+						continue;
+					const glm::mat4 model = transform.Transform();
+					const Asset::LocalBounds& bounds = meshRenderer.Mesh->GetLocalBounds();
+					if (IsShadowCasterVisible(faceViewProjection, model, bounds.Min, bounds.Max))
+						Renderer2D::DrawMeshShadow(model, meshRenderer, static_cast<int>(entity));
 				}
 				Renderer2D::EndShadowPass();
 			}
