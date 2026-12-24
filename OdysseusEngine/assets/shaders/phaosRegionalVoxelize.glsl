@@ -30,12 +30,6 @@ vec3 ToBrickSpace(uint vertexIndex)
     return (world - u_BrickOriginVoxelSize.xyz) / u_BrickOriginVoxelSize.w;
 }
 
-ivec3 WrapStore(ivec3 coord, ivec3 scroll, ivec3 res)
-{
-    ivec3 s = (coord + scroll) % res;
-    return (s + res) % res;
-}
-
 bool AxisSeparatesTriangleFromBox(vec3 axis, vec3 v0, vec3 v1, vec3 v2)
 {
     float axisLengthSquared = dot(axis, axis);
