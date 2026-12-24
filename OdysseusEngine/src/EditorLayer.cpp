@@ -465,10 +465,11 @@ namespace Odysseus
 							ImGui::SetTooltip("Display occupied voxels from every resident regional brick, instead of a single near-field clipmap.");
 
 						int phaosLevel = Phaos::GetDebugLevel();
-						ImGui::BeginDisabled(showRegionalVoxels);
+						if (!showRegionalVoxels)
+					{
 						if (ImGui::SliderInt("Phaos clipmap level (0 = off)", &phaosLevel, 0, Phaos::GetLevelCount()))
 							Phaos::SetDebugLevel(phaosLevel);
-						ImGui::EndDisabled();
+					}
 
 						uint32_t phaosResolution = Phaos::GetResolution();
 						if (ImGui::SliderInt("Phaos resolution", (int*)&phaosResolution, 16, 128))
