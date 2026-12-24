@@ -83,8 +83,8 @@ void main()
         return;
 
     vec3 p0 = ToBrickSpace(b_Indices[tri * 3u + 0u]);
-    vec3 p1 = ToWindowSpace(b_Indices[tri * 3u + 1u]);
-    vec3 p2 = ToWindowSpace(b_Indices[tri * 3u + 2u]);
+    vec3 p1 = ToBrickSpace(b_Indices[tri * 3u + 1u]);
+    vec3 p2 = ToBrickSpace(b_Indices[tri * 3u + 2u]);
 
     vec3 faceNormal = cross(p1 - p0, p2 - p0);
     float normalLength = length(faceNormal);
