@@ -338,10 +338,36 @@ float CalculatePointShadowVisibility(vec3 worldPosition, vec3 normal, vec3 light
 
     vec3 lightToSurface = fromLight / max(distanceToSurface, 0.0001f);
     float normalFacing = max(dot(normal, -lightToSurface), 0.0f);
-    float texelWorldSize = (2.0f * distanceToSurface) / float(textureSize(u_PointShadowMap, 0).x);
+    float faceResolution = float(textureSize(u_PointShadowMap, 0).x);
+    float texelWorldSize = (2.0f * distanceToSurface) / faceResolution;
     float worldBias = max(0.02f, texelWorldSize * (0.5f + 1.5f * (1.0f - normalFacing)));
     float compareDepth = distanceToSurface / farPlane - worldBias / farPlane;
-    return texture(u_PointShadowMap, vec4(lightToSurface, float(lightIndex)), compareDepth);
+
+    // Filter in angular space. Cube-array hardware performs face selection for
+    // every tap, so samples remain continuous when the kernel crosses a face seam.
+    vec3 referenceUp = abs(lightToSurface.y) < 0.95f
+        ? vec3(0.0f, 1.0f, 0.0f) : vec3(1.0f, 0.0f, 0.0f);
+    vec3 tangent = normalize(cross(referenceUp, lightToSurface));
+    vec3 bitangent = normalize(cross(lightToSurface, tangent));
+    float angularRadius = 1.75f / faceResolution;
+
+    const vec2 poissonDisk[12] = vec2[](
+        vec2(-0.326f, -0.406f), vec2(-0.840f, -0.074f),
+        vec2(-0.696f, 0.457f), vec2(-0.203f, 0.621f),
+        vec2(0.962f, -0.195f), vec2(0.473f, -0.480f),
+        vec2(0.519f, 0.767f), vec2(0.185f, -0.893f),
+        vec2(0.507f, 0.064f), vec2(0.896f, 0.412f),
+        vec2(-0.322f, 0.920f), vec2(-0.792f, -0.598f)
+    );
+
+    float visibility = 0.0f;
+    for (int sampleIndex = 0; sampleIndex < 12; ++sampleIndex)
+    {
+        vec2 offset = poissonDisk[sampleIndex] * angularRadius;
+        vec3 sampleDirection = normalize(lightToSurface + tangent * offset.x + bitangent * offset.y);
+        visibility += texture(u_PointShadowMap, vec4(sampleDirection, float(lightIndex)), compareDepth);
+    }
+    return visibility * (1.0f / 12.0f);
 }
 
 float DistributionGGX(vec3 N, vec3 H, float roughness)
