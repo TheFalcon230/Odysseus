@@ -415,13 +415,21 @@ namespace Odysseus
 				Renderer2D::DrawPointLight(transform.Position, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 			}
 
-			auto DirectionalLightView = registry.view<TransformComponent, DirectionalLightComponent>();
+			glm::vec3 skySunDirection = glm::normalize(glm::vec3(0.35f, 0.82f, 0.25f));
+auto DirectionalLightView = registry.view<TransformComponent, DirectionalLightComponent>();
+			bool hasSkySunDirection = false;
 			for (auto entity : DirectionalLightView)
 			{
 				auto [transform, light] = DirectionalLightView.get<TransformComponent, DirectionalLightComponent>(entity);
 				const glm::vec3 direction = glm::quat(transform.Rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
+				if (!hasSkySunDirection)
+				{
+					skySunDirection = glm::normalize(-direction);
+					hasSkySunDirection = true;
+				}
 				Renderer2D::DrawDirectionalLight(direction, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 			}
+			Renderer2D::DrawSkyAtmosphere(skySunDirection);
 
 			auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
 
@@ -483,13 +491,21 @@ namespace Odysseus
 			Renderer2D::DrawPointLight(transform.Position, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 		}
 
-		auto DirectionalLightView = registry.view<TransformComponent, DirectionalLightComponent>();
+		glm::vec3 skySunDirection = glm::normalize(glm::vec3(0.35f, 0.82f, 0.25f));
+auto DirectionalLightView = registry.view<TransformComponent, DirectionalLightComponent>();
+		bool hasSkySunDirection = false;
 		for (auto entity : DirectionalLightView)
 		{
 			auto [transform, light] = DirectionalLightView.get<TransformComponent, DirectionalLightComponent>(entity);
 			const glm::vec3 direction = glm::quat(transform.Rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
+			if (!hasSkySunDirection)
+			{
+				skySunDirection = glm::normalize(-direction);
+				hasSkySunDirection = true;
+			}
 			Renderer2D::DrawDirectionalLight(direction, glm::vec3(light.Color), light.Intensity, light.bUseTemperature, light.Temperature, -1);
 		}
+		Renderer2D::DrawSkyAtmosphere(skySunDirection);
 
 		auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
 		
