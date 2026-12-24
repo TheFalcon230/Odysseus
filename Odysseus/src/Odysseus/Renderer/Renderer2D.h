@@ -65,6 +65,7 @@ namespace Odysseus
 			float RayOriginBias = 0.035f;
 			float ThicknessDistanceScale = 0.15f;
 			float SecondBounceEnergy = 0.35f;
+			int TraceResolutionDivider = 8;
 		};
 
 		static void ApplySSGI(Framebuffer& sceneFramebuffer, const glm::mat4& viewProjection, const glm::vec3& cameraPosition, bool debugView, const SSGISettings& settings);

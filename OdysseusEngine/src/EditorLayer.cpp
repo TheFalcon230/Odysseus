@@ -426,7 +426,7 @@ namespace Odysseus
 					ImGui::Checkbox("Enable SSGI", &bIsSSGIEnabled);
 					if(ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable screen-space global illumination");
-					ImGui::TextDisabled("Tracing resolution: 1/8 (multi-ray + temporal + edge-aware reconstruction)");
+					ImGui::TextDisabled("Tracing resolution: 1/%d (multi-ray + temporal + edge-aware reconstruction)", ssgiSettings.TraceResolutionDivider);
 
 					bIsPhaosDebugEnabled = Phaos::IsDebugEnabled();
 					bIsPhaosEnabled = Phaos::IsPhaosEnabled();
@@ -445,9 +445,15 @@ namespace Odysseus
 						{
 							ImGui::Checkbox("Raw SSGI (before denoising)", &bIsSSGIDebugView);
 							if (ImGui::IsItemHovered())
-								ImGui::SetTooltip("Display the 1/8-resolution raw radiance estimate before temporal accumulation and denoising.");
+								ImGui::SetTooltip("Display the raw radiance estimate at the selected tracing resolution, before temporal accumulation and denoising.");
 
 							float collumWidth = 900.f;
+							const char* traceResolutionOptions[] = { "1/4 (High)", "1/8 (Balanced)", "1/16 (Performance)" };
+							int traceResolutionIndex = ssgiSettings.TraceResolutionDivider == 4 ? 0 : (ssgiSettings.TraceResolutionDivider == 16 ? 2 : 1);
+							if (ImGui::Combo("Tracing resolution", &traceResolutionIndex, traceResolutionOptions, IM_ARRAYSIZE(traceResolutionOptions)))
+								ssgiSettings.TraceResolutionDivider = traceResolutionIndex == 0 ? 4 : (traceResolutionIndex == 2 ? 16 : 8);
+							if (ImGui::IsItemHovered())
+								ImGui::SetTooltip("Higher resolution improves spatial detail but costs more GPU time. Lower resolution is faster but may miss small or distant light contributions.");
 							ssgiSettings.Intensity = DrawFloatControl("Intensity", ssgiSettings.Intensity, 4.0f, 0.0f, 16.0f, collumWidth);
 							ssgiSettings.RayCount = DrawIntControl("Ray count", ssgiSettings.RayCount, 8, 1, 32, collumWidth);
 							ssgiSettings.StepCount = DrawIntControl("Steps per ray", ssgiSettings.StepCount, 16, 1, 64, collumWidth);
