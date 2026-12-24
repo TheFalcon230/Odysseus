@@ -34,6 +34,8 @@ namespace Odysseus
 		static int GetDebugLevel();
 		static void SetRegionalDebug(bool enabled);
 		static bool IsRegionalDebugEnabled();
+		static void SetRegionalDebugLOD(int lod);
+		static int GetRegionalDebugLOD();
 		static uint32_t GetLevelCount();
 		static void SetResolution(uint32_t resolution);
 		static uint32_t GetResolution();

@@ -91,6 +91,16 @@ namespace Odysseus
 		return PhaosGI::IsRegionalDebugEnabled();
 	}
 
+	void Phaos::SetRegionalDebugLOD(int lod)
+	{
+		PhaosGI::SetRegionalDebugLOD(lod);
+	}
+
+	int Phaos::GetRegionalDebugLOD()
+	{
+		return PhaosGI::GetRegionalDebugLOD();
+	}
+
 	uint32_t Phaos::GetLevelCount()
 	{
 		return PhaosGI::LevelCount;

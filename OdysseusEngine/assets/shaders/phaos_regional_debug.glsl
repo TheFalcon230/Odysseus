@@ -24,6 +24,11 @@ layout(std140, binding = 13) uniform PhaosRegionalBrickBuffer
 
 layout(binding = 0) uniform usampler3D u_RegionalAlbedo;
 
+layout(std140, binding = 17) uniform PhaosRegionalDebugBuffer
+{
+    ivec4 u_DebugSettings; // x = selected regional LOD
+};
+
 layout(location = 0) out vec4 v_Color;
 
 const uint BRICK_RESOLUTION = 32u;
@@ -44,7 +49,7 @@ void main()
 
     PhaosBrickEntry brick = u_Bricks[slot];
     float voxelSize = brick.OriginAndVoxelSize.w;
-    if (voxelSize <= 0.0)
+    if (voxelSize <= 0.0 || brick.AtlasOriginAndLOD.w != u_DebugSettings.x)
     {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         v_Color = vec4(0.0);

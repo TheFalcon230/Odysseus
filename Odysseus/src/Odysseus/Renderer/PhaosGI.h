@@ -42,6 +42,8 @@ namespace Odysseus
 		static int GetDebugLevel();
 		static void SetRegionalDebug(bool enabled);
 		static bool IsRegionalDebugEnabled();
+		static void SetRegionalDebugLOD(int lod);
+		static int GetRegionalDebugLOD();
 		static void DrawDebug();
 
 		static void EnableDebug(bool enable);

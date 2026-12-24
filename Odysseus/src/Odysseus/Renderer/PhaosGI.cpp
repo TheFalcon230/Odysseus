@@ -1105,6 +1105,16 @@ namespace Odysseus
 		return s_RegionalDebugEnabled;
 	}
 
+	void PhaosGI::SetRegionalDebugLOD(int lod)
+	{
+		s_RegionalAtlas.SetDebugLOD(lod);
+	}
+
+	int PhaosGI::GetRegionalDebugLOD()
+	{
+		return s_RegionalAtlas.GetDebugLOD();
+	}
+
 	void PhaosGI::DrawDebug()
 	{
 		if (!s_SceneResourcesInitialized || !s_DebugEnabled) return;

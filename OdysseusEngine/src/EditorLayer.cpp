@@ -462,7 +462,15 @@ namespace Odysseus
 						if (ImGui::Checkbox("Show all resident regional voxels", &showRegionalVoxels))
 							Phaos::SetRegionalDebug(showRegionalVoxels);
 						if (ImGui::IsItemHovered())
-							ImGui::SetTooltip("Display occupied voxels from every resident regional brick, instead of a single near-field clipmap.");
+							ImGui::SetTooltip("Display individual occupied voxels from the selected regional LOD.");
+
+						if (showRegionalVoxels)
+						{
+							int regionalLOD = Phaos::GetRegionalDebugLOD();
+						if (ImGui::SliderInt("Regional voxel LOD", &regionalLOD, 0, 5))
+								Phaos::SetRegionalDebugLOD(regionalLOD);
+							ImGui::Text("Voxel size: %d m", 1 << regionalLOD);
+						}
 
 						int phaosLevel = Phaos::GetDebugLevel();
 						if (!showRegionalVoxels)

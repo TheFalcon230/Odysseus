@@ -31,6 +31,8 @@ namespace Odysseus
 		void GenerateRadianceMips(uint32_t slot);
 		void BindForSampling() const;
 		void BindForDebug() const;
+		void SetDebugLOD(int lod);
+		int GetDebugLOD() const { return m_DebugLOD; }
 		uint32_t GetDebugInstanceCount() const { return static_cast<uint32_t>(m_GpuData.Settings.x) * BrickResolution * BrickResolution * BrickResolution; }
 		bool IsValidSlot(uint32_t slot) const { return slot < Capacity; }
 		static glm::ivec3 GetSlotOrigin(uint32_t slot);
@@ -58,6 +60,8 @@ namespace Odysseus
 		struct GpuBrickEntry { glm::vec4 OriginAndVoxelSize{0.0f}; glm::ivec4 AtlasOriginAndLOD{0}; };
 		struct GpuBrickBuffer { glm::ivec4 Settings{0}; GpuBrickEntry Bricks[Capacity]; };
 		GpuBrickBuffer m_GpuData{};
+		Ref<UniformBuffer> m_DebugUBO;
+		int m_DebugLOD = 5;
 		DispatchData m_DispatchData{};
 	};
 }
