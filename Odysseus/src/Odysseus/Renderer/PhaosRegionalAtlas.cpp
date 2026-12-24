@@ -23,6 +23,7 @@ namespace Odysseus
 
 		m_Albedo = Texture3D::Create(integerSpec);
 		m_Normals = Texture3D::Create(integerSpec);
+		radianceSpec.MipLevels = 6; // 32^3 brick hierarchy: 32, 16, 8, 4, 2, 1.
 		m_Radiance = Texture3D::Create(radianceSpec);
 		m_Bounce = Texture3D::Create(radianceSpec);
 		m_Directional = Texture3D::Create(radianceSpec);
@@ -35,11 +36,13 @@ namespace Odysseus
 
 		m_RadianceInjectShader = Shader::Create("assets/shaders/phaosRegionalRadianceInject.glsl");
 		m_RadianceBounceShader = Shader::Create("assets/shaders/phaosRegionalRadianceBounce.glsl");
+		m_RadianceMipShader = Shader::Create("assets/shaders/phaosRegionalRadianceMip.glsl");
 		m_BrickUBO = UniformBuffer::Create(sizeof(GpuBrickBuffer), 13, BufferUsageType::DYNAMIC_DRAW);
 		m_DispatchUBO = UniformBuffer::Create(sizeof(DispatchData), 12, BufferUsageType::DYNAMIC_DRAW);
+		m_RadianceMipUBO = UniformBuffer::Create(sizeof(RadianceMipData), 15, BufferUsageType::DYNAMIC_DRAW);
 		m_GpuData = GpuBrickBuffer{};
 		m_GpuData.Settings = glm::ivec4(0, BrickResolution, GridX * BrickResolution, GridY * BrickResolution);
-		if (!m_RadianceInjectShader || !m_RadianceBounceShader || !m_BrickUBO || !m_DispatchUBO)
+		if (!m_RadianceInjectShader || !m_RadianceBounceShader || !m_RadianceMipShader || !m_BrickUBO || !m_DispatchUBO || !m_RadianceMipUBO)
 		{
 			Shutdown();
 			return false;
@@ -57,8 +60,10 @@ namespace Odysseus
 		m_Directional = nullptr;
 		m_RadianceInjectShader = nullptr;
 		m_RadianceBounceShader = nullptr;
+		m_RadianceMipShader = nullptr;
 		m_BrickUBO = nullptr;
 		m_DispatchUBO = nullptr;
+		m_RadianceMipUBO = nullptr;
 		m_GpuData = GpuBrickBuffer{};
 	}
 
@@ -140,6 +145,36 @@ namespace Odysseus
 		m_Bounce->BindImage(0, false, true);
 		RenderCommand::DispatchCompute(BrickResolution / 4, BrickResolution / 4, BrickResolution / 4);
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+		GenerateRadianceMips(slot);
+	}
+
+	void PhaosRegionalAtlas::GenerateRadianceMips(uint32_t slot)
+	{
+		if (!IsInitialized() || !m_RadianceMipShader || !m_RadianceMipUBO || !IsValidSlot(slot))
+			return;
+
+		const glm::ivec3 baseOrigin = GetSlotOrigin(slot);
+		const Ref<Texture3D> mipTextures[] = { m_Radiance, m_Bounce, m_Directional };
+		for (const Ref<Texture3D>& texture : mipTextures)
+		{
+			for (uint32_t mip = 1; mip < 6; ++mip)
+			{
+				const int sourceResolution = int(BrickResolution >> (mip - 1));
+				const int destinationResolution = int(BrickResolution >> mip);
+				RadianceMipData data{};
+				data.SourceOrigin = glm::ivec4(baseOrigin >> int(mip - 1), 0);
+				data.DestinationOrigin = glm::ivec4(baseOrigin >> int(mip), 0);
+				data.Settings = glm::ivec4(sourceResolution, destinationResolution, int(mip - 1), 0);
+				m_RadianceMipUBO->SetData(0, sizeof(data), &data);
+				m_RadianceMipUBO->Bind();
+				m_RadianceMipShader->Bind();
+				texture->Bind(0);
+				texture->BindImage(0, false, true, mip);
+				RenderCommand::DispatchCompute((destinationResolution + 3) / 4,
+					(destinationResolution + 3) / 4, (destinationResolution + 3) / 4);
+				RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+			}
+		}
 	}
 
 	void PhaosRegionalAtlas::BindForSampling() const
