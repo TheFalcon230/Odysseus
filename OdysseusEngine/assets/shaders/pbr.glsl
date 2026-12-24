@@ -124,7 +124,7 @@ layout(std140, binding = 1) uniform LightBuffer
 	ivec4 u_LightCounts;
 };
 
-layout(std140, binding = 7) uniform SkyAtmosphereBuffer
+layout(std140, binding = 20) uniform SkyAtmosphereBuffer
 {
 	mat4 u_SkyInverseViewProjection;
 	vec4 u_SkyCameraPosition;
