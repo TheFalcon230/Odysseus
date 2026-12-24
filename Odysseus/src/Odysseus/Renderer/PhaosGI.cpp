@@ -487,6 +487,7 @@ namespace Odysseus
 		spec.Format = ImageFormat::RGBA16F;
 		spec.Linear = true;
 		Texture3DSpecification historySpec = spec;
+		historySpec.Repeat = false; // Mip filtering must clamp at clipmap window edges, not wrap across unrelated world bounds.
 		uint32_t radianceMipLevels = 1;
 		for (uint32_t dimension = Resolution; dimension > 1 && radianceMipLevels < 5; dimension >>= 1)
 			++radianceMipLevels;
