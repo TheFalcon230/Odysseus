@@ -128,3 +128,13 @@ Milestone 4 should not be merged until the user validates the build and visual b
 4. Dedicated regional debugger visualisation.
 5. Double-precision / camera-relative scene transforms for genuinely large absolute world coordinates.
 6. Cross-brick bounce halo exchange and asynchronous world-asset streaming.
+
+
+### Radiance filtering and conservative voxelization validation
+- [ ] Inspect each clipmap radiance mip level and verify that empty voxels do not darken occupied albedo/radiance.
+- [ ] Move the camera across clipmap recentering thresholds and verify mip levels remain world-aligned without seams or ghosting.
+- [ ] Verify directional radiance remains stable as cone footprints transition between mip levels and clipmaps.
+- [ ] Populate adjacent regional atlas slots with deliberately different radiance colours; verify per-brick mip generation never blends across slot boundaries.
+- [ ] Test regional mip sampling at brick edges and across LOD4/LOD5 transitions.
+- [ ] Test thin, diagonal, axis-aligned, rotated, and sub-voxel triangles in both clipmap and regional voxelizers; verify every intersected voxel is covered.
+- [ ] Measure voxelization GPU time before and after SAT coverage, and measure mip-generation cost for regional brick refreshes.
