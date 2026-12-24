@@ -142,8 +142,8 @@ namespace Odysseus
 			Renderer2D::BeginRenderPass(Renderer2D::RenderPass::PostProcessing);
 			Renderer2D::ApplySSGI(*m_Framebuffer, mainCameraEditor.GetViewProjection(), mainCameraEditor.GetPosition(), bIsSSGIDebugView, ssgiSettings);
 			Renderer2D::EndRenderPass(Renderer2D::RenderPass::PostProcessing);
-			Renderer2D::ApplyAntiAliasing(*m_Framebuffer, mainCameraEditor.GetViewProjection(), antiAliasingMode);
 		}
+		Renderer2D::ApplyAntiAliasing(*m_Framebuffer, mainCameraEditor.GetViewProjection(), antiAliasingMode);
 		m_Framebuffer->Unbind();
 	}
 
