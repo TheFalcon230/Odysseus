@@ -137,3 +137,10 @@ A dirty object's old and new bounds are cleared. Since a cleared voxel may also 
 - The PBR output must remain functionally equivalent to the pre-refactor baseline (requires local visual validation).
 - Existing debug controls continue to work.
 - No new representation is required to complete this milestone.
+
+
+## Radiance mip hierarchy and conservative voxelization
+
+Phaos builds an alpha-aware radiance mip hierarchy for both clipmap and regional representations. Clipmap mip footprints are aligned to the toroidal window origin; their mip reduction averages radiance over occupied samples while preserving average coverage in alpha. The regional atlas builds each brick's mip levels independently, so filtering never downsamples across atlas-slot boundaries. Cone tracing selects mip levels from the cone footprint and clamps regional sampling footprints inside each brick.
+
+Voxelization remains compute-driven and portable across OpenGL implementations. Each triangle tests candidate voxel AABBs with the full triangle-box separating-axis theorem (box axes, triangle normal, and edge-cross axes). This conservative coverage test is used by both clipmap and regional voxelization. Material attributes are interpolated separately after coverage is established.

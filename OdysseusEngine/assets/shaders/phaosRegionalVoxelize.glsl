@@ -2,17 +2,18 @@
 #version 450 core
 
 layout(local_size_x = 64) in;
+
 layout(std430, binding = 0) readonly buffer Vertices { float b_Vertices[]; };
-layout(std430, binding = 1) readonly buffer Indices { uint b_Indices[]; };
+layout(std430, binding = 1) readonly buffer Indices  { uint  b_Indices[];  };
 
 layout(std140, binding = 14) uniform PhaosRegionalVoxelizeData
 {
-    mat4 u_Model;
-    vec4 u_Albedo;
-    vec4 u_BrickOriginVoxelSize; // xyz = world origin, w = voxel size
-    ivec4 u_AtlasOrigin;         // xyz = physical atlas slot origin
+    mat4  u_Model;
+    vec4  u_Albedo;
+    vec4 u_BrickOriginVoxelSize;
+    ivec4 u_AtlasOrigin;
     uvec4 u_TriangleCount;
-    ivec4 u_MaterialFlags;       // x = has albedo texture
+    ivec4 u_MaterialFlags;
 };
 
 layout(r32ui, binding = 0) uniform uimage3D u_RegionalAlbedo;
@@ -29,80 +30,132 @@ vec3 ToBrickSpace(uint vertexIndex)
     return (world - u_BrickOriginVoxelSize.xyz) / u_BrickOriginVoxelSize.w;
 }
 
+bool AxisSeparatesTriangleFromBox(vec3 axis, vec3 v0, vec3 v1, vec3 v2)
+{
+    float axisLengthSquared = dot(axis, axis);
+    if (axisLengthSquared < 1e-12)
+        return false;
+
+    float p0 = dot(v0, axis);
+    float p1 = dot(v1, axis);
+    float p2 = dot(v2, axis);
+    float radius = 0.5 * (abs(axis.x) + abs(axis.y) + abs(axis.z));
+    return min(p0, min(p1, p2)) > radius || max(p0, max(p1, p2)) < -radius;
+}
+
+// Full triangle/AABB SAT: 3 box axes, triangle normal and 9 edge cross axes.
+bool IntersectsVoxelBox(vec3 p0, vec3 p1, vec3 p2, ivec3 voxel)
+{
+    vec3 center = vec3(voxel) + 0.5;
+    vec3 v0 = p0 - center;
+    vec3 v1 = p1 - center;
+    vec3 v2 = p2 - center;
+
+    vec3 triMin = min(v0, min(v1, v2));
+    vec3 triMax = max(v0, max(v1, v2));
+    if (any(greaterThan(triMin, vec3(0.5))) || any(lessThan(triMax, vec3(-0.5))))
+        return false;
+
+    vec3 e0 = v1 - v0;
+    vec3 e1 = v2 - v1;
+    vec3 e2 = v0 - v2;
+    if (AxisSeparatesTriangleFromBox(cross(e0, vec3(1,0,0)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e0, vec3(0,1,0)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e0, vec3(0,0,1)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e1, vec3(1,0,0)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e1, vec3(0,1,0)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e1, vec3(0,0,1)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e2, vec3(1,0,0)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e2, vec3(0,1,0)), v0, v1, v2)
+        || AxisSeparatesTriangleFromBox(cross(e2, vec3(0,0,1)), v0, v1, v2))
+        return false;
+
+    vec3 normal = cross(e0, e1);
+    float planeDistance = dot(normal, v0);
+    float planeRadius = 0.5 * (abs(normal.x) + abs(normal.y) + abs(normal.z));
+    return abs(planeDistance) <= planeRadius;
+}
+
 void main()
 {
     uint tri = gl_GlobalInvocationID.x;
     if (tri >= u_TriangleCount.x)
         return;
 
-    uint i0 = b_Indices[tri * 3u + 0u];
-    uint i1 = b_Indices[tri * 3u + 1u];
-    uint i2 = b_Indices[tri * 3u + 2u];
-    vec3 p0 = ToBrickSpace(i0);
-    vec3 p1 = ToBrickSpace(i1);
-    vec3 p2 = ToBrickSpace(i2);
+    vec3 p0 = ToBrickSpace(b_Indices[tri * 3u + 0u]);
+    vec3 p1 = ToBrickSpace(b_Indices[tri * 3u + 1u]);
+    vec3 p2 = ToBrickSpace(b_Indices[tri * 3u + 2u]);
 
-    vec3 n = cross(p1 - p0, p2 - p0);
-    float nLength = length(n);
-    if (nLength < 1e-8)
+    vec3 faceNormal = cross(p1 - p0, p2 - p0);
+    float normalLength = length(faceNormal);
+    if (normalLength < 1e-8)
         return;
-    n /= nLength;
+    vec3 n = faceNormal / normalLength;
 
-    const ivec3 resolution = ivec3(32);
-    ivec3 bmin = max(ivec3(floor(min(p0, min(p1, p2)))), ivec3(0));
-    ivec3 bmax = min(ivec3(floor(max(p0, max(p1, p2)))), resolution - 1);
+    ivec3 res = ivec3(32);
+    ivec3 bmin = max(ivec3(floor(min(p0, min(p1, p2)) - vec3(1e-5))), ivec3(0));
+    ivec3 bmax = min(ivec3(floor(max(p0, max(p1, p2)) + vec3(1e-5))), res - 1);
     if (any(greaterThan(bmin, bmax)))
         return;
 
+    uint i0 = b_Indices[tri * 3u + 0u];
+    uint i1 = b_Indices[tri * 3u + 1u];
+    uint i2 = b_Indices[tri * 3u + 2u];
     uint o0 = i0 * VERTEX_STRIDE;
     uint o1 = i1 * VERTEX_STRIDE;
     uint o2 = i2 * VERTEX_STRIDE;
     vec2 uv0 = vec2(b_Vertices[o0 + 7u], b_Vertices[o0 + 8u]);
     vec2 uv1 = vec2(b_Vertices[o1 + 7u], b_Vertices[o1 + 8u]);
     vec2 uv2 = vec2(b_Vertices[o2 + 7u], b_Vertices[o2 + 8u]);
-    vec4 c0 = vec4(b_Vertices[o0 + 3u], b_Vertices[o0 + 4u], b_Vertices[o0 + 5u], b_Vertices[o0 + 6u]);
-    vec4 c1 = vec4(b_Vertices[o1 + 3u], b_Vertices[o1 + 4u], b_Vertices[o1 + 5u], b_Vertices[o1 + 6u]);
-    vec4 c2 = vec4(b_Vertices[o2 + 3u], b_Vertices[o2 + 4u], b_Vertices[o2 + 5u], b_Vertices[o2 + 6u]);
-    float t0 = b_Vertices[o0 + 10u];
-    float t1 = b_Vertices[o1 + 10u];
-    float t2 = b_Vertices[o2 + 10u];
+    vec4 color0 = vec4(b_Vertices[o0 + 3u], b_Vertices[o0 + 4u], b_Vertices[o0 + 5u], b_Vertices[o0 + 6u]);
+    vec4 color1 = vec4(b_Vertices[o1 + 3u], b_Vertices[o1 + 4u], b_Vertices[o1 + 5u], b_Vertices[o1 + 6u]);
+    vec4 color2 = vec4(b_Vertices[o2 + 3u], b_Vertices[o2 + 4u], b_Vertices[o2 + 5u], b_Vertices[o2 + 6u]);
+    float tiling0 = b_Vertices[o0 + 10u];
+    float tiling1 = b_Vertices[o1 + 10u];
+    float tiling2 = b_Vertices[o2 + 10u];
 
-    vec3 e0 = p1 - p0;
-    vec3 e1 = p2 - p0;
-    float d00 = dot(e0, e0);
-    float d01 = dot(e0, e1);
-    float d11 = dot(e1, e1);
-    float denominator = d00 * d11 - d01 * d01;
-    if (abs(denominator) < 1e-10)
+    vec3 edge0 = p1 - p0;
+    vec3 edge1 = p2 - p0;
+    float d00 = dot(edge0, edge0);
+    float d01 = dot(edge0, edge1);
+    float d11 = dot(edge1, edge1);
+    float baryDenom = d00 * d11 - d01 * d01;
+    if (abs(baryDenom) < 1e-10)
         return;
 
     float planeD = dot(n, p0);
-    float radius = 0.5 * (abs(n.x) + abs(n.y) + abs(n.z));
     for (int z = bmin.z; z <= bmax.z; ++z)
     for (int y = bmin.y; y <= bmax.y; ++y)
     for (int x = bmin.x; x <= bmax.x; ++x)
     {
-        vec3 center = vec3(x, y, z) + 0.5;
-        float signedDistance = dot(n, center) - planeD;
-        if (abs(signedDistance) > radius)
-            continue;
-        vec3 projected = center - n * signedDistance;
-        vec3 relative = projected - p0;
-        float d20 = dot(relative, e0);
-        float d21 = dot(relative, e1);
-        float v = (d11 * d20 - d01 * d21) / denominator;
-        float w = (d00 * d21 - d01 * d20) / denominator;
-        float u = 1.0 - v - w;
-        if (u < -0.001 || v < -0.001 || w < -0.001)
+        ivec3 voxel = ivec3(x, y, z);
+        if (!IntersectsVoxelBox(p0, p1, p2, voxel))
             continue;
 
-        vec2 uv = uv0 * u + uv1 * v + uv2 * w;
-        float tiling = t0 * u + t1 * v + t2 * w;
-        vec4 vertexColor = c0 * u + c1 * v + c2 * w;
+        // SAT decides coverage. Project the voxel centre onto the triangle plane
+        // only to obtain stable interpolated material attributes for that voxel.
+        vec3 center = vec3(voxel) + 0.5;
+        vec3 projected = center - n * (dot(n, center) - planeD);
+        vec3 relative = projected - p0;
+        float d20 = dot(relative, edge0);
+        float d21 = dot(relative, edge1);
+        float baryV = (d11 * d20 - d01 * d21) / baryDenom;
+        float baryW = (d00 * d21 - d01 * d20) / baryDenom;
+        vec3 bary = max(vec3(1.0 - baryV - baryW, baryV, baryW), vec3(0.0));
+        float barySum = bary.x + bary.y + bary.z;
+        if (barySum <= 1e-8)
+            bary = vec3(1.0, 0.0, 0.0);
+        else
+            bary /= barySum;
+
+        vec2 uv = uv0 * bary.x + uv1 * bary.y + uv2 * bary.z;
+        float tiling = tiling0 * bary.x + tiling1 * bary.y + tiling2 * bary.z;
+        vec4 vertexColor = color0 * bary.x + color1 * bary.y + color2 * bary.z;
         vec4 texel = u_MaterialFlags.x != 0 ? textureLod(u_AlbedoTexture, uv * tiling, 0.0) : vec4(1.0);
-        uint packedAlbedo = packUnorm4x8(clamp(texel * vertexColor * u_Albedo, 0.0, 1.0));
-        ivec3 atlasCoord = u_AtlasOrigin.xyz + ivec3(x, y, z);
-        imageAtomicMax(u_RegionalAlbedo, atlasCoord, packedAlbedo);
-        imageAtomicMax(u_RegionalNormals, atlasCoord, packSnorm4x8(vec4(n, 1.0)));
+        uint packed = packUnorm4x8(clamp(texel * vertexColor * u_Albedo, 0.0, 1.0));
+
+        ivec3 store = u_AtlasOrigin.xyz + voxel;
+        imageAtomicMax(u_RegionalAlbedo, store, packed);
+        imageAtomicMax(u_RegionalNormals, store, packSnorm4x8(vec4(n, 1.0)));
     }
 }
