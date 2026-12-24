@@ -264,14 +264,31 @@ namespace Odysseus
     static bool IsBrickInRegionalLODBand(const PhaosBrickCoordinate& key,
         const PhaosWorldPosition& cameraPosition)
     {
-        const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
-        const double halfBrick = PhaosBrickLayout::BrickSizeMeters(key.LOD) * 0.5;
-        const PhaosWorldPosition center = origin + PhaosWorldPosition(halfBrick);
-        const PhaosWorldPosition delta = center - cameraPosition;
-        const double distance = std::sqrt(glm::dot(delta, delta));
+        const PhaosWorldPosition minimum = PhaosBrickLayout::BrickOrigin(key);
+        const double brickSize = PhaosBrickLayout::BrickSizeMeters(key.LOD);
+        const PhaosWorldPosition maximum = minimum + PhaosWorldPosition(brickSize);
+
+        // Test the brick AABB against the LOD shell, rather than only testing
+        // its centre. This keeps the streamed shells spatially covered at LOD
+        // transitions even when adjacent levels have different brick widths.
+        const PhaosWorldPosition nearestDelta(
+            cameraPosition.x < minimum.x ? minimum.x - cameraPosition.x :
+                (cameraPosition.x > maximum.x ? cameraPosition.x - maximum.x : 0.0),
+            cameraPosition.y < minimum.y ? minimum.y - cameraPosition.y :
+                (cameraPosition.y > maximum.y ? cameraPosition.y - maximum.y : 0.0),
+            cameraPosition.z < minimum.z ? minimum.z - cameraPosition.z :
+                (cameraPosition.z > maximum.z ? cameraPosition.z - maximum.z : 0.0));
+        const PhaosWorldPosition farthestDelta(
+            std::max(std::abs(cameraPosition.x - minimum.x), std::abs(cameraPosition.x - maximum.x)),
+            std::max(std::abs(cameraPosition.y - minimum.y), std::abs(cameraPosition.y - maximum.y)),
+            std::max(std::abs(cameraPosition.z - minimum.z), std::abs(cameraPosition.z - maximum.z)));
+
+        const double nearestDistanceSquared = glm::dot(nearestDelta, nearestDelta);
+        const double farthestDistanceSquared = glm::dot(farthestDelta, farthestDelta);
         const double innerRadius = key.LOD == 0 ? 0.0 : RegionalLODOuterRadius(key.LOD - 1);
         const double outerRadius = RegionalLODOuterRadius(key.LOD);
-        return distance >= innerRadius && distance < outerRadius;
+        return nearestDistanceSquared < outerRadius * outerRadius
+            && farthestDistanceSquared >= innerRadius * innerRadius;
     }
 
     static void RequestRegionalCameraCoverage(const glm::vec3& cameraPosition)
