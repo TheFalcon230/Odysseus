@@ -71,6 +71,7 @@ namespace Odysseus
 		float fPitch = 0.0f, fYaw = 0.0f;
 
 		float fViewportWidth = 1280, fViewportHeight = 720;
+		float m_fCameraSpeed = 10.0f;
 	};
 
 }

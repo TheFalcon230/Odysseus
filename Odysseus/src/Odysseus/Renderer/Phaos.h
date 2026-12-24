@@ -28,6 +28,9 @@ namespace Odysseus
 		// need to include a concrete representation implementation.
 		static void DrawDebug();
 
+		static void SetPhaosEnabled(bool enabled);
+		static bool IsPhaosEnabled();
+
 		static void SetDebugEnabled(bool enabled);
 		static bool IsDebugEnabled();
 		static void SetDebugLevel(int level);

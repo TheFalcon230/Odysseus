@@ -41,12 +41,13 @@ namespace Odysseus
 				if (Input::IsKeyPressed(KeyCode::S)) movement -= GetForwardDirection(); // S: backward
 				if (Input::IsKeyPressed(KeyCode::A)) movement -= GetRightDirection();   // Q: left
 				if (Input::IsKeyPressed(KeyCode::D)) movement += GetRightDirection();   // D: right
+				if (Input::IsKeyPressed(KeyCode::Q)) movement -= GetUpDirection();    // A: down
+				if (Input::IsKeyPressed(KeyCode::E)) movement += GetUpDirection();    // E: up
 
 				const float movementLength = glm::length(movement);
 				if (movementLength > 0.0f)
 				{
-					constexpr float cameraMovementSpeed = 10.0f;
-					vecFocalPoint += (movement / movementLength) * cameraMovementSpeed * ts;
+					vecFocalPoint += (movement / movementLength) * m_fCameraSpeed * ts.AsMilliseconds();
 				}
 			}
 			if (Input::IsMouseButtonPressed(MouseCode::ButtonLeft))
@@ -112,8 +113,16 @@ namespace Odysseus
 	bool EditorCamera::OnMouseScrolled(MouseScrolledEvent& e)
 	{
 		float delta = e.GetYOffset() * 0.1f;
-		MouseZoom(delta);
-		UpdateView();
+		if (Input::IsMouseButtonPressed(MouseCode::ButtonRight))
+		{
+			m_fCameraSpeed += delta;
+			m_fCameraSpeed = std::clamp(m_fCameraSpeed, 0.01f, 1500.0f);
+		}
+		else
+		{
+			MouseZoom(delta);
+			UpdateView();
+		}
 		return false;
 	}
 

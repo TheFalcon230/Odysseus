@@ -494,20 +494,23 @@ namespace Odysseus
 		auto MeshView = registry.view<TransformComponent, MeshRendererComponent>();
 		
 		{
-			ODC_PROFILE_SCOPE("PhaosGI Rendering");
-			Phaos::BeginFrame(camera.GetPosition());
-			for (auto entity : MeshView)
+			if (Phaos::IsPhaosEnabled())
 			{
-				auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
-				Renderer2D::PrepareMesh(mesh, static_cast<int>(entity));
-				Phaos::SubmitMesh(static_cast<uint32_t>(entity), transform.Transform(), mesh);
-			}
-			Phaos::FinalizeScene();
-			Phaos::UpdateDirectLighting();
-			Phaos::UpdateIndirectLighting(2);
-			Phaos::EndFrame();
+				ODC_PROFILE_SCOPE("PhaosGI Rendering");
+				Phaos::BeginFrame(camera.GetPosition());
+				for (auto entity : MeshView)
+				{
+					auto [transform, mesh] = MeshView.get<TransformComponent, MeshRendererComponent>(entity);
+					Renderer2D::PrepareMesh(mesh, static_cast<int>(entity));
+					Phaos::SubmitMesh(static_cast<uint32_t>(entity), transform.Transform(), mesh);
+				}
+				Phaos::FinalizeScene();
+				Phaos::UpdateDirectLighting();
+				Phaos::UpdateIndirectLighting(2);
+				Phaos::EndFrame();
 
-			Phaos::BindForRendering(.35f, true);
+				Phaos::BindForRendering(.35f, true);
+			}
 
 			for (auto entity : MeshView)
 			{
@@ -522,6 +525,7 @@ namespace Odysseus
 
 		// 3. Lighting pass (PBR forward pass in the current renderer)
 		Renderer2D::BeginRenderPass(Renderer2D::RenderPass::Lighting);
+
 		Renderer2D::EndRenderPass(Renderer2D::RenderPass::Lighting);
 
 		// 4. Transparent/effects pass

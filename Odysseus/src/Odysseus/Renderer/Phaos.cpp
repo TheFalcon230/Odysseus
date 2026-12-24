@@ -8,6 +8,7 @@
 
 namespace Odysseus
 {
+	static bool s_bIsPhaosEnabled = false;
 	static PhaosVoxelRepresentation s_SceneRepresentation;
 	static PhaosVoxelRadianceSystem s_RadianceSystem;
 	static PhaosResourceManager s_ResourceManager;
@@ -59,6 +60,16 @@ namespace Odysseus
 	void Phaos::DrawDebug()
 	{
 		PhaosGI::DrawDebug();
+	}
+
+	void Phaos::SetPhaosEnabled(bool enabled)
+	{
+		s_bIsPhaosEnabled = enabled;
+	}
+
+	bool Phaos::IsPhaosEnabled()
+	{
+		return s_bIsPhaosEnabled;
 	}
 
 	void Phaos::SetDebugEnabled(bool enabled)

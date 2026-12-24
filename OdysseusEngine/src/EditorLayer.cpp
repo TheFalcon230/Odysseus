@@ -427,11 +427,16 @@ namespace Odysseus
 					if(ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable screen-space global illumination");
 
-					bIsPhaosEnabled = Phaos::IsDebugEnabled();
-					if(ImGui::Checkbox("Enable Phaos", &bIsPhaosEnabled))
-						Phaos::SetDebugEnabled(bIsPhaosEnabled);
-					if (ImGui::IsItemHovered())
-						ImGui::SetTooltip("Enable experimental voxel GI for mesh geometry");
+					bIsPhaosDebugEnabled = Phaos::IsDebugEnabled();
+					bIsPhaosEnabled = Phaos::IsPhaosEnabled();
+					if (ImGui::Checkbox("Enable Phaos", &bIsPhaosEnabled))
+					{
+						Phaos::SetPhaosEnabled(bIsPhaosEnabled);
+						if (ImGui::Checkbox("Enable Phaos Debug", &bIsPhaosDebugEnabled))
+							Phaos::SetDebugEnabled(bIsPhaosDebugEnabled);
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Enable experimental voxel GI for mesh geometry");
+					}
 
 					if (bIsSSGIEnabled)
 					{
@@ -456,7 +461,7 @@ namespace Odysseus
 						}
 					}
 
-					if (bIsPhaosEnabled)
+					if (bIsPhaosDebugEnabled)
 					{
 						bool showRegionalVoxels = Phaos::IsRegionalDebugEnabled();
 						if (ImGui::Checkbox("Show all resident regional voxels", &showRegionalVoxels))
