@@ -162,8 +162,8 @@ namespace Odysseus
 				const int sourceResolution = int(BrickResolution >> (mip - 1));
 				const int destinationResolution = int(BrickResolution >> mip);
 				RadianceMipData data{};
-				data.SourceOrigin = glm::ivec4(baseOrigin >> int(mip - 1), 0);
-				data.DestinationOrigin = glm::ivec4(baseOrigin >> int(mip), 0);
+				data.SourceOrigin = glm::ivec4(baseOrigin / int(1u << (mip - 1)), 0);
+				data.DestinationOrigin = glm::ivec4(baseOrigin / int(1u << mip), 0);
 				data.Settings = glm::ivec4(sourceResolution, destinationResolution, int(mip - 1), 0);
 				m_RadianceMipUBO->SetData(0, sizeof(data), &data);
 				m_RadianceMipUBO->Bind();
