@@ -625,6 +625,10 @@ namespace Odysseus
 
 	bool EditorLayer::OnKeyPressed(KeyPressedEvent& e)
 	{
+		// While navigating the viewport with RMB, movement keys must not trigger editor shortcuts.
+		if (Input::IsMouseButtonPressed(MouseCode::ButtonRight))
+			return false;
+
 		if (e.GetRepeatCount() > 0)
 			return false;
 
