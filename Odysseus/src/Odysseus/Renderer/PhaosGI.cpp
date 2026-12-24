@@ -486,6 +486,11 @@ namespace Odysseus
 		spec.Width = spec.Height = spec.Depth = Resolution;
 		spec.Format = ImageFormat::RGBA16F;
 		spec.Linear = true;
+		Texture3DSpecification historySpec = spec;
+		uint32_t radianceMipLevels = 1;
+		for (uint32_t dimension = Resolution; dimension > 1 && radianceMipLevels < 5; dimension >>= 1)
+			++radianceMipLevels;
+		historySpec.MipLevels = radianceMipLevels;
 		for (auto& level : s_Levels)
 		{
 			level.RadianceVolume = Texture3D::Create(spec);
@@ -493,7 +498,7 @@ namespace Odysseus
 			level.FinalRadianceVolume = level.RadianceVolume;
 			level.DirectionalVolume = Texture3D::Create(spec);
 			level.DirectionalBounceVolume = Texture3D::Create(spec);
-			level.RadianceHistoryVolume = Texture3D::Create(spec);
+			level.RadianceHistoryVolume = Texture3D::Create(historySpec);
 		}
 		s_RadianceHistoryValid = false;
 		s_RadianceResourcesInitialized = true;
@@ -567,7 +572,14 @@ namespace Odysseus
 			PhaosLevel& level = s_Levels[i];
 			level.VoxelSize = BaseVoxelSize * float(1u << i);
 			const glm::ivec3 center = glm::ivec3(glm::floor(cameraPosition / level.VoxelSize));
-			const glm::ivec3 newWindowMin = center - glm::ivec3(int(Resolution / 2));
+			const glm::ivec3 rawWindowMin = center - glm::ivec3(int(Resolution / 2));
+			// Keep the toroidal origin aligned to the radiance mip footprint so each
+			// mip texel always represents the same world-space voxel block.
+			uint32_t mipLevels = 1;
+			for (uint32_t dimension = Resolution; dimension > 1 && mipLevels < 5; dimension >>= 1)
+				++mipLevels;
+			const int mipAlignment = 1 << (mipLevels - 1u);
+			const glm::ivec3 newWindowMin = glm::ivec3(glm::floor(glm::vec3(rawWindowMin) / float(mipAlignment)) * float(mipAlignment));
 			const glm::ivec3 oldWindowMin = level.WindowMin;
 			level.WindowMin = newWindowMin;
 
@@ -902,6 +914,7 @@ namespace Odysseus
         RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
         RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 
+        level.RadianceHistoryVolume->GenerateMips();
         level.FinalRadianceVolume = level.RadianceHistoryVolume;
         level.DirectionalVolume = directionalSource;
 		level.DirectionalBounceVolume = directionalDestination;
