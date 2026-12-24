@@ -51,6 +51,8 @@ namespace Odysseus
 			return false;
 		}
 		m_BrickUBO->SetData(0, sizeof(m_GpuData), &m_GpuData);
+		const glm::ivec4 debugSettings(m_DebugLOD, 0, 0, 0);
+		m_DebugUBO->SetData(0, sizeof(debugSettings), &debugSettings);
 		return true;
 	}
 
