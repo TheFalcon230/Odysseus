@@ -83,6 +83,10 @@ namespace Odysseus
 		glm::ivec4 Resolution;
 		glm::vec4 VoxelSize;
 	};
+	struct PhaosRadianceMipData // std140, binding = 16
+	{
+		glm::ivec4 Settings; // source resolution, destination resolution, source mip
+	};
 	struct PhaosShaderBuffer // std140, binding = 8 (PBR pass)
 	{
 		glm::vec4 CenterAndExtent[PhaosGI::LevelCount];
@@ -104,6 +108,8 @@ namespace Odysseus
 	static Ref<Shader> s_RadianceInjectShader;
 	static Ref<Shader> s_RadianceBounceShader;
 	static Ref<Shader> s_RadianceTemporalShader;
+	static Ref<Shader> s_RadianceMipShader;
+	static Ref<UniformBuffer> s_RadianceMipUBO;
 	static bool s_RadianceHistoryValid = false;
 	static Ref<UniformBuffer> s_VoxelizeUBO;
 	static Ref<UniformBuffer> s_PhaosUBO;
@@ -473,6 +479,8 @@ namespace Odysseus
 		s_RadianceInjectShader = Shader::Create("assets/shaders/phaosRadianceInject.glsl");
 		s_RadianceBounceShader = Shader::Create("assets/shaders/phaosRadianceBounce.glsl");
 		s_RadianceTemporalShader = Shader::Create("assets/shaders/phaosRadianceTemporal.glsl");
+		s_RadianceMipShader = Shader::Create("assets/shaders/phaosRadianceMip.glsl");
+		s_RadianceMipUBO = UniformBuffer::Create(sizeof(PhaosRadianceMipData), 16, BufferUsageType::DYNAMIC_DRAW);
 		s_RadianceBounceUBO = UniformBuffer::Create(sizeof(PhaosBounceData), 11, BufferUsageType::DYNAMIC_DRAW);
 		s_RadianceInjectUBO = UniformBuffer::Create(sizeof(PhaosRadianceInjectData), 10, BufferUsageType::DYNAMIC_DRAW);
 		s_PhaosUBO = UniformBuffer::Create(sizeof(PhaosShaderBuffer), 8, BufferUsageType::DYNAMIC_DRAW);
@@ -524,6 +532,8 @@ namespace Odysseus
 		s_RadianceInjectShader = nullptr;
 		s_RadianceBounceShader = nullptr;
 		s_RadianceTemporalShader = nullptr;
+		s_RadianceMipShader = nullptr;
+		s_RadianceMipUBO = nullptr;
 		s_RadianceHistoryValid = false;
 		s_RadianceBounceUBO = nullptr;
 		s_RadianceInjectUBO = nullptr;
@@ -922,7 +932,25 @@ namespace Odysseus
         RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
         RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 
-        level.RadianceHistoryVolume->GenerateMips();
+        // Build alpha-aware radiance mips. RGB is averaged only over occupied
+        // samples, while alpha retains average coverage to avoid darkening sparse
+        // geometry and over-inflating opacity at coarse levels.
+        const uint32_t mipCount = level.RadianceHistoryVolume->GetSpecification().MipLevels;
+        for (uint32_t mip = 1; mip < mipCount; ++mip)
+        {
+            const uint32_t sourceResolution = Resolution >> (mip - 1u);
+            const uint32_t destinationResolution = Resolution >> mip;
+            PhaosRadianceMipData mipData{};
+            mipData.Settings = glm::ivec4(int(sourceResolution), int(destinationResolution), int(mip - 1u), 0);
+            s_RadianceMipUBO->SetData(0, sizeof(mipData), &mipData);
+            s_RadianceMipUBO->Bind();
+            s_RadianceMipShader->Bind();
+            level.RadianceHistoryVolume->Bind(0);
+            level.RadianceHistoryVolume->BindImage(0, false, true, mip);
+            RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
+                (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
+            RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+        }
         level.FinalRadianceVolume = level.RadianceHistoryVolume;
         level.DirectionalVolume = directionalSource;
 		level.DirectionalBounceVolume = directionalDestination;
