@@ -462,14 +462,14 @@ namespace Odysseus
 						if (ImGui::Checkbox("Show all resident regional voxels", &showRegionalVoxels))
 							Phaos::SetRegionalDebug(showRegionalVoxels);
 						if (ImGui::IsItemHovered())
-							ImGui::SetTooltip("Display individual occupied voxels from the selected regional LOD.");
+							ImGui::SetTooltip("Display all occupied regional voxel LODs from LOD0 through the selected maximum.");
 
 						if (showRegionalVoxels)
 						{
 							int regionalLOD = Phaos::GetRegionalDebugLOD();
-						if (ImGui::SliderInt("Regional voxel LOD", &regionalLOD, 0, 5))
+						if (ImGui::SliderInt("Maximum regional voxel LOD", &regionalLOD, 0, 5))
 								Phaos::SetRegionalDebugLOD(regionalLOD);
-							ImGui::Text("Voxel size: %d m", 1 << regionalLOD);
+							ImGui::Text("Visible LODs: 0-%d  |  voxel sizes: 1-%d m", regionalLOD, 1 << regionalLOD);
 						}
 
 						int phaosLevel = Phaos::GetDebugLevel();

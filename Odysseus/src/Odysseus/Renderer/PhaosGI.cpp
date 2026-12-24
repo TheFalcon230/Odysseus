@@ -253,54 +253,78 @@ namespace Odysseus
 		return submission;
 	}
 
+    // Each LOD owns a distance band whose outer radius is proportional to
+    // its brick size. This keeps fine bricks near the camera and progressively
+    // larger bricks farther away without fixed, world-scale-dependent steps.
+    static double RegionalLODOuterRadius(uint8_t lod)
+    {
+        return PhaosBrickLayout::BrickSizeMeters(lod) * 1.5;
+    }
+
+    static bool IsBrickInRegionalLODBand(const PhaosBrickCoordinate& key,
+        const PhaosWorldPosition& cameraPosition)
+    {
+        const PhaosWorldPosition minimum = PhaosBrickLayout::BrickOrigin(key);
+        const double brickSize = PhaosBrickLayout::BrickSizeMeters(key.LOD);
+        const PhaosWorldPosition maximum = minimum + PhaosWorldPosition(brickSize);
+
+        // Test the brick AABB against the LOD shell, rather than only testing
+        // its centre. This keeps the streamed shells spatially covered at LOD
+        // transitions even when adjacent levels have different brick widths.
+        const PhaosWorldPosition nearestDelta(
+            cameraPosition.x < minimum.x ? minimum.x - cameraPosition.x :
+                (cameraPosition.x > maximum.x ? cameraPosition.x - maximum.x : 0.0),
+            cameraPosition.y < minimum.y ? minimum.y - cameraPosition.y :
+                (cameraPosition.y > maximum.y ? cameraPosition.y - maximum.y : 0.0),
+            cameraPosition.z < minimum.z ? minimum.z - cameraPosition.z :
+                (cameraPosition.z > maximum.z ? cameraPosition.z - maximum.z : 0.0));
+        const PhaosWorldPosition farthestDelta(
+            std::max(std::abs(cameraPosition.x - minimum.x), std::abs(cameraPosition.x - maximum.x)),
+            std::max(std::abs(cameraPosition.y - minimum.y), std::abs(cameraPosition.y - maximum.y)),
+            std::max(std::abs(cameraPosition.z - minimum.z), std::abs(cameraPosition.z - maximum.z)));
+
+        const double nearestDistanceSquared = glm::dot(nearestDelta, nearestDelta);
+        const double farthestDistanceSquared = glm::dot(farthestDelta, farthestDelta);
+        const double innerRadius = key.LOD == 0 ? 0.0 : RegionalLODOuterRadius(key.LOD - 1);
+        const double outerRadius = RegionalLODOuterRadius(key.LOD);
+        return nearestDistanceSquared < outerRadius * outerRadius
+            && farthestDistanceSquared >= innerRadius * innerRadius;
+    }
+
     static void RequestRegionalCameraCoverage(const glm::vec3& cameraPosition)
     {
         s_RegionalCameraPosition = PhaosWorldPosition(cameraPosition);
         s_RegionalWorld.BeginFrame(s_RegionalCameraPosition, ++s_RegionalFrameIndex);
-        const PhaosBrickCoordinate farCenter = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 5);
-        for (int y = -5; y < 5; ++y)
-        for (int x = -5; x < 5; ++x)
-        {
-            PhaosBrickCoordinate key = farCenter;
-            key.X += x; key.Y += y;
-            const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
-            const PhaosWorldPosition center = origin + PhaosWorldPosition(PhaosBrickLayout::BrickSizeMeters(5) * 0.5);
-            const PhaosWorldPosition delta = center - s_RegionalCameraPosition;
-            s_RegionalWorld.RequestBrick(key, glm::dot(delta, delta));
-        }
 
-        const PhaosBrickCoordinate nearCenter = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 4);
-        // Keep a 3x3x3 fine regional volume around the camera. The previous
-        // single-height layer left nearby floors, ceilings and stacked terrain
-        // without resident regional voxels.
-        for (int z = -1; z <= 1; ++z)
-        for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x)
+        // Request a full 3D shell for every LOD. The extra brick of padding
+        // guarantees that bricks whose centres fall inside a band are visited.
+        for (uint8_t lod = 0; lod <= 5; ++lod)
         {
-            PhaosBrickCoordinate key = nearCenter;
-            key.X += x; key.Y += y; key.Z += z;
-            const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
-            const PhaosWorldPosition center = origin + PhaosWorldPosition(PhaosBrickLayout::BrickSizeMeters(4) * 0.5);
-            const PhaosWorldPosition delta = center - s_RegionalCameraPosition;
-            s_RegionalWorld.RequestBrick(key, glm::dot(delta, delta));
+            const double brickSize = PhaosBrickLayout::BrickSizeMeters(lod);
+            const double outerRadius = RegionalLODOuterRadius(lod);
+            const int extent = static_cast<int>(std::ceil(outerRadius / brickSize)) + 1;
+            const PhaosBrickCoordinate centerBrick = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, lod);
+            for (int z = -extent; z <= extent; ++z)
+            for (int y = -extent; y <= extent; ++y)
+            for (int x = -extent; x <= extent; ++x)
+            {
+                PhaosBrickCoordinate key = centerBrick;
+                key.X += x; key.Y += y; key.Z += z;
+                if (!IsBrickInRegionalLODBand(key, s_RegionalCameraPosition))
+                    continue;
+
+                const PhaosWorldPosition origin = PhaosBrickLayout::BrickOrigin(key);
+                const PhaosWorldPosition brickCenter = origin + PhaosWorldPosition(brickSize * 0.5);
+                const PhaosWorldPosition delta = brickCenter - s_RegionalCameraPosition;
+                s_RegionalWorld.RequestBrick(key, glm::dot(delta, delta));
+            }
         }
     }
 
     static bool IsInRegionalCameraCoverage(const PhaosBrickCoordinate& key)
     {
-        if (key.LOD == 5)
-        {
-            const PhaosBrickCoordinate center = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 5);
-            return key.Z == center.Z && key.X >= center.X - 5 && key.X < center.X + 5
-                && key.Y >= center.Y - 5 && key.Y < center.Y + 5;
-        }
-        if (key.LOD == 4)
-        {
-            const PhaosBrickCoordinate center = PhaosBrickLayout::ToBrick(s_RegionalCameraPosition, 4);
-            return std::abs(key.X - center.X) <= 1 && std::abs(key.Y - center.Y) <= 1
-                && std::abs(key.Z - center.Z) <= 1;
-        }
-        return false;
+        if (key.LOD > 5) return false;
+        return IsBrickInRegionalLODBand(key, s_RegionalCameraPosition);
     }
 
     static void MarkRegionalBoundsDirty(const PhaosBounds& bounds)
