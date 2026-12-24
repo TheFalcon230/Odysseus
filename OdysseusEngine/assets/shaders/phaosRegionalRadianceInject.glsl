@@ -60,8 +60,12 @@ ivec3 AtlasCoord(ivec3 localCoord)
 bool IsOccluded(ivec3 localOrigin, vec3 rayDirection, float maxDistance, int resolution)
 {
     float voxelSize = u_BrickOriginSize.w;
-    float stepLength = max(voxelSize * 2.0, maxDistance / 12.0);
-    for (int stepIndex = 1; stepIndex < 12; ++stepIndex)
+    // Keep regional visibility consistent with clipmap injection. Sparse
+    // multi-voxel steps caused quantized occlusion bands on flat surfaces.
+    const int MAX_OCCLUSION_STEPS = 48;
+    float stepLength = min(voxelSize * 0.75, maxDistance / float(MAX_OCCLUSION_STEPS));
+    stepLength = max(stepLength, voxelSize * 0.25);
+    for (int stepIndex = 1; stepIndex <= MAX_OCCLUSION_STEPS; ++stepIndex)
     {
         float distanceAlongRay = float(stepIndex) * stepLength;
         if (distanceAlongRay >= maxDistance - voxelSize)
