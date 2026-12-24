@@ -297,7 +297,24 @@ namespace Odysseus
 		float cascadeNearDistance = cameraNearDistance;
 		for (int cascade = 0; cascade < cascadeCount; ++cascade)
 		{
-			renderCascade(cascade, cascadeNearDistance, cascadeFarDistances[cascade]);
+			const float cascadeInterval = cascadeFarDistances[cascade] - cascadeNearDistance;
+			const float previousInterval = cascade == 0
+				? cascadeInterval
+				: cascadeNearDistance - (cascade == 1 ? cameraNearDistance : cascadeFarDistances[cascade - 2]);
+			const float nextInterval = cascade + 1 < cascadeCount
+				? cascadeFarDistances[cascade + 1] - cascadeFarDistances[cascade]
+				: cascadeInterval;
+
+			// Render a small shared depth range so the shader can cross-fade
+			// between cascades instead of exposing a hard split boundary.
+			const float nearOverlap = cascade > 0
+				? std::min(previousInterval, cascadeInterval) * 0.05f : 0.0f;
+			const float farOverlap = cascade + 1 < cascadeCount
+				? std::min(cascadeInterval, nextInterval) * 0.05f : 0.0f;
+			const float expandedNear = std::max(cameraNearDistance, cascadeNearDistance - nearOverlap);
+			const float expandedFar = std::min(effectiveFarDistance, cascadeFarDistances[cascade] + farOverlap);
+
+			renderCascade(cascade, expandedNear, expandedFar);
 			cascadeNearDistance = cascadeFarDistances[cascade];
 		}
 	}
