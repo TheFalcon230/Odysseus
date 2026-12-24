@@ -142,6 +142,7 @@ namespace Odysseus
 			Renderer2D::BeginRenderPass(Renderer2D::RenderPass::PostProcessing);
 			Renderer2D::ApplySSGI(*m_Framebuffer, mainCameraEditor.GetViewProjection(), mainCameraEditor.GetPosition(), bIsSSGIDebugView, ssgiSettings);
 			Renderer2D::EndRenderPass(Renderer2D::RenderPass::PostProcessing);
+			Renderer2D::ApplyAntiAliasing(*m_Framebuffer, mainCameraEditor.GetViewProjection(), antiAliasingMode);
 		}
 		m_Framebuffer->Unbind();
 	}
@@ -424,6 +425,10 @@ namespace Odysseus
 					mainCameraEditor.SetFarClip(DrawFloatControl("Far clip", mainCameraEditor.GetFarClip(), 100000.0f, 10.0f, 150000.0f));
 
 					ImGui::Checkbox("Enable SSGI", &bIsSSGIEnabled);
+					const char* aaModes[] = { "Off", "FXAA", "TAA" };
+					ImGui::Combo("Anti-aliasing", &antiAliasingMode, aaModes, IM_ARRAYSIZE(aaModes));
+					if (ImGui::IsItemHovered())
+						ImGui::SetTooltip("FXAA is spatial and inexpensive. TAA uses temporal reprojection; moving objects may ghost until motion vectors are implemented.");
 					if(ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable screen-space global illumination");
 					ImGui::TextDisabled("Tracing resolution: 1/%d (multi-ray + temporal + edge-aware reconstruction)", ssgiSettings.TraceResolutionDivider);
