@@ -198,9 +198,19 @@ namespace Odysseus
 		const uint32_t z = static_cast<uint32_t>(origin.z);
 		m_Albedo->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
 		m_Normals->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
-		m_Radiance->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
-		m_Bounce->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
-		m_Directional->ClearRegion(x, y, z, BrickResolution, BrickResolution, BrickResolution);
+		auto clearMipChain = [x, y, z](const Ref<Texture3D>& texture)
+		{
+			for (uint32_t mip = 0; mip < texture->GetSpecification().MipLevels; ++mip)
+			{
+				const uint32_t scale = 1u << mip;
+				const uint32_t brickSize = std::max(1u, BrickResolution / scale);
+				texture->ClearRegion(x / scale, y / scale, z / scale,
+					brickSize, brickSize, brickSize, mip);
+			}
+		};
+		clearMipChain(m_Radiance);
+		clearMipChain(m_Bounce);
+		clearMipChain(m_Directional);
 		RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 		return true;
 	}
