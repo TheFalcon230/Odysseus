@@ -935,9 +935,8 @@ namespace Odysseus
         RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
         RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 
-        // Build alpha-aware radiance mips. RGB is averaged only over occupied
-        // samples, while alpha retains average coverage to avoid darkening sparse
-        // geometry and over-inflating opacity at coarse levels.
+        // Reduce radiance and directional radiance together. RGB is weighted by
+        // occupancy/vector magnitude, while alpha retains average coverage.
         const uint32_t mipCount = level.RadianceHistoryVolume->GetSpecification().MipLevels;
         if (s_RadianceMipShader && s_RadianceMipUBO)
         {
@@ -950,28 +949,9 @@ namespace Odysseus
                 s_RadianceMipUBO->Bind();
                 s_RadianceMipShader->Bind();
                 level.RadianceHistoryVolume->Bind(0);
+                directionalSource->Bind(1);
                 level.RadianceHistoryVolume->BindImage(0, false, true, mip);
-                RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
-                    (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
-                RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
-            }
-        }
-        // Directional radiance follows the same footprint hierarchy. Its alpha
-        // stores vector magnitude, so the alpha-weighted reduction preserves the
-        // dominant incoming-light direction at coarser cone footprints.
-        if (s_RadianceMipShader && s_RadianceMipUBO)
-        {
-            const uint32_t directionalMipCount = directionalSource->GetSpecification().MipLevels;
-            for (uint32_t mip = 1; mip < directionalMipCount; ++mip)
-            {
-                const uint32_t destinationResolution = Resolution >> mip;
-                PhaosRadianceMipData mipData{};
-                mipData.Settings = glm::ivec4(int(Resolution >> (mip - 1u)), int(destinationResolution), int(mip - 1u), 0);
-                s_RadianceMipUBO->SetData(0, sizeof(mipData), &mipData);
-                s_RadianceMipUBO->Bind();
-                s_RadianceMipShader->Bind();
-                directionalSource->Bind(0);
-                directionalSource->BindImage(0, false, true, mip);
+                directionalSource->BindImage(1, false, true, mip);
                 RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
                     (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
                 RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
