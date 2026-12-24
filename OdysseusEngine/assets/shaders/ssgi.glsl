@@ -5,6 +5,9 @@
 layout(location = 0) in vec2 a_Position;
 layout(location = 0) out vec2 v_TexCoord;
 
+// Reject candidate radiance samples that lie on a depth silhouette. A single
+// low-resolution GI sample can otherwise mix a bright surface through a thin opening.
+
 void main()
 {
 	v_TexCoord = a_Position * 0.5f + 0.5f;
@@ -109,6 +112,28 @@ bool ReconstructSurface(vec2 uv, out vec3 position, out vec3 normal, out float p
 	return true;
 }
 
+bool IsDepthDiscontinuityAtUV(vec2 uv, vec3 centerPosition, float pixelWorldSize, float thickness)
+{
+	vec2 texel = 1.0f / vec2(textureSize(u_SceneDepth, 0));
+	const vec2 offsets[4] = vec2[4](
+		vec2(texel.x, 0.0f), vec2(-texel.x, 0.0f),
+		vec2(0.0f, texel.y), vec2(0.0f, -texel.y));
+	float edgeThreshold = max(pixelWorldSize * 3.0f, thickness * 4.0f);
+	for (int i = 0; i < 4; ++i)
+	{
+		vec2 neighborUV = uv + offsets[i];
+		if (any(lessThan(neighborUV, vec2(0.0f))) || any(greaterThan(neighborUV, vec2(1.0f))))
+			return true;
+		float neighborDepth = texture(u_SceneDepth, neighborUV).r;
+		if (neighborDepth >= 0.999999f)
+			return true;
+		vec3 neighborPosition = ReconstructWorldPosition(neighborUV, neighborDepth);
+		if (length(neighborPosition - centerPosition) > edgeThreshold)
+			return true;
+	}
+	return false;
+}
+
 void main()
 {
 	vec4 sceneColor = texture(u_SceneColor, v_TexCoord);
@@ -161,7 +186,7 @@ void main()
 				neighborhoodMax = max(neighborhoodMax, sampleGI);
 			}
 		vec3 clampedHistory = clamp(history.rgb, neighborhoodMin, neighborhoodMax);
-		FragColor = vec4(mix(currentGI, clampedHistory, 0.88f), currentDepth);
+		FragColor = vec4(mix(currentGI, clampedHistory, 0.65f), currentDepth);
 		return;
 	}
 
@@ -197,7 +222,11 @@ void main()
 				}
 		}
 		if (totalWeight <= 0.0001f)
-			gi = texture(u_GIInput, v_TexCoord).rgb;
+		{
+			ivec2 giSize = textureSize(u_GIInput, 0);
+			ivec2 giPixel = clamp(ivec2(v_TexCoord * vec2(giSize)), ivec2(0), giSize - 1);
+			gi = texelFetch(u_GIInput, giPixel, 0).rgb;
+		}
 		else
 			gi /= totalWeight;
 
@@ -296,29 +325,47 @@ void main()
 			if (any(lessThan(sampleUV, vec2(0.0f))) || any(greaterThan(sampleUV, vec2(1.0f))))
 				continue;
 
-			float sampleDepth = texture(u_SceneDepth, sampleUV).r;
+			// Snap hit tests to one depth/color texel. Linear filtering here can
+			// blend foreground and background across a thin opening.
+			ivec2 sceneSize = textureSize(u_SceneDepth, 0);
+			ivec2 scenePixel = clamp(ivec2(sampleUV * vec2(sceneSize)), ivec2(0), sceneSize - 1);
+			sampleUV = (vec2(scenePixel) + 0.5f) / vec2(sceneSize);
+			float sampleDepth = texelFetch(u_SceneDepth, scenePixel, 0).r;
 			if (sampleDepth >= 0.999999f)
 				continue;
 
 			vec3 surfacePosition = ReconstructWorldPosition(sampleUV, sampleDepth);
 			vec3 sampleViewDirection = normalize(u_CameraPositionAndIntensity.xyz - rayPosition);
 			float depthSeparation = dot(surfacePosition - rayPosition, sampleViewDirection);
-			float hitThickness = thickness + distanceAlongRay * u_SSGISurfaceParameters.y;
+			float hitThickness = min(
+				thickness + distanceAlongRay * u_SSGISurfaceParameters.y,
+				max(thickness * 3.0f, pixelWorldSize * 2.0f));
 			if (depthSeparation > 0.0f && depthSeparation < hitThickness
 				&& dot(surfacePosition - worldPosition, direction) > 0.0f)
 			{
-				vec3 hitNormal = ReconstructNormal(sampleUV);
-				if (dot(hitNormal, u_CameraPositionAndIntensity.xyz - surfacePosition) < 0.0f)
-					hitNormal = -hitNormal;
+				vec3 hitPosition, hitNormal;
+				float hitPixelWorldSize;
+				if (!ReconstructSurface(sampleUV, hitPosition, hitNormal, hitPixelWorldSize))
+					continue;
+				if (IsDepthDiscontinuityAtUV(sampleUV, hitPosition, hitPixelWorldSize, hitThickness))
+					continue;
+				// Validate the intersection against the candidate surface plane as well
+				// as camera depth; this rejects samples that merely cross a silhouette.
+				float planeDistance = abs(dot(rayPosition - hitPosition, hitNormal));
+				if (planeDistance > hitThickness * 1.5f)
+					continue;
 
 				vec3 receiverToHit = surfacePosition - worldPosition;
 				float hitDistanceSquared = max(dot(receiverToHit, receiverToHit), 0.0001f);
 				vec3 receiverToHitDirection = receiverToHit * inversesqrt(hitDistanceSquared);
 				float receiverCosine = max(dot(normal, receiverToHitDirection), 0.0f);
 				float hitCosine = max(dot(hitNormal, -receiverToHitDirection), 0.0f);
+				ivec2 radiancePixel = clamp(ivec2(sampleUV * vec2(textureSize(u_SceneColor, 0))),
+					ivec2(0), textureSize(u_SceneColor, 0) - 1);
 				vec3 radiance = ssgiPass == 3
-					? texture(u_GIInput, sampleUV).rgb
-					: pow(max(texture(u_SceneColor, sampleUV).rgb, vec3(0.0f)), vec3(2.2f));
+					? texelFetch(u_GIInput, clamp(ivec2(sampleUV * vec2(textureSize(u_GIInput, 0))),
+						ivec2(0), textureSize(u_GIInput, 0) - 1), 0).rgb
+					: pow(max(texelFetch(u_SceneColor, radiancePixel, 0).rgb, vec3(0.0f)), vec3(2.2f));
 				float distanceAttenuation = 1.0f / max(sqrt(hitDistanceSquared), 1.0f);
 				float rangeFade = 1.0f - distanceAlongRay / rayLength;
 				indirectRadiance += radiance * receiverCosine * hitCosine * distanceAttenuation * rangeFade;
