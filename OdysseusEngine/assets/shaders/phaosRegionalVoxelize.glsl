@@ -44,7 +44,7 @@ bool AxisSeparatesTriangleFromBox(vec3 axis, vec3 v0, vec3 v1, vec3 v2)
 }
 
 // Full triangle/AABB SAT: 3 box axes, triangle normal and 9 edge cross axes.
-bool IntersectsVoxelBox(vec3 p0, vec3 p1, vec3 p2, ivec3 voxel)
+bool IntersectsVoxelBox(vec3 p0, vec3 p1, vec3 p2, vec3 faceNormal, vec3 edgeAxes[9], ivec3 voxel)
 {
     vec3 center = vec3(voxel) + 0.5;
     vec3 v0 = p0 - center;
@@ -56,23 +56,12 @@ bool IntersectsVoxelBox(vec3 p0, vec3 p1, vec3 p2, ivec3 voxel)
     if (any(greaterThan(triMin, vec3(0.5))) || any(lessThan(triMax, vec3(-0.5))))
         return false;
 
-    vec3 e0 = v1 - v0;
-    vec3 e1 = v2 - v1;
-    vec3 e2 = v0 - v2;
-    if (AxisSeparatesTriangleFromBox(cross(e0, vec3(1,0,0)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e0, vec3(0,1,0)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e0, vec3(0,0,1)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e1, vec3(1,0,0)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e1, vec3(0,1,0)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e1, vec3(0,0,1)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e2, vec3(1,0,0)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e2, vec3(0,1,0)), v0, v1, v2)
-        || AxisSeparatesTriangleFromBox(cross(e2, vec3(0,0,1)), v0, v1, v2))
-        return false;
+    for (int axisIndex = 0; axisIndex < 9; ++axisIndex)
+        if (AxisSeparatesTriangleFromBox(edgeAxes[axisIndex], v0, v1, v2))
+            return false;
 
-    vec3 normal = cross(e0, e1);
-    float planeDistance = dot(normal, v0);
-    float planeRadius = 0.5 * (abs(normal.x) + abs(normal.y) + abs(normal.z));
+    float planeDistance = dot(faceNormal, v0);
+    float planeRadius = 0.5 * (abs(faceNormal.x) + abs(faceNormal.y) + abs(faceNormal.z));
     return abs(planeDistance) <= planeRadius;
 }
 
@@ -116,6 +105,12 @@ void main()
 
     vec3 edge0 = p1 - p0;
     vec3 edge1 = p2 - p0;
+    vec3 edge2 = p2 - p1;
+    vec3 edgeAxes[9] = vec3[9](
+        cross(edge0, vec3(1,0,0)), cross(edge0, vec3(0,1,0)), cross(edge0, vec3(0,0,1)),
+        cross(edge2, vec3(1,0,0)), cross(edge2, vec3(0,1,0)), cross(edge2, vec3(0,0,1)),
+        cross(-edge1, vec3(1,0,0)), cross(-edge1, vec3(0,1,0)), cross(-edge1, vec3(0,0,1))
+    );
     float d00 = dot(edge0, edge0);
     float d01 = dot(edge0, edge1);
     float d11 = dot(edge1, edge1);
@@ -129,7 +124,7 @@ void main()
     for (int x = bmin.x; x <= bmax.x; ++x)
     {
         ivec3 voxel = ivec3(x, y, z);
-        if (!IntersectsVoxelBox(p0, p1, p2, voxel))
+        if (!IntersectsVoxelBox(p0, p1, p2, faceNormal, edgeAxes, voxel))
             continue;
 
         // SAT decides coverage. Project the voxel centre onto the triangle plane
