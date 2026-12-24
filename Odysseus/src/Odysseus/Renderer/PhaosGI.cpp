@@ -505,13 +505,15 @@ namespace Odysseus
 			++radianceMipLevels;
 		}
 		historySpec.MipLevels = radianceMipLevels;
+		Texture3DSpecification directionalSpec = spec;
+		directionalSpec.MipLevels = radianceMipLevels;
 		for (auto& level : s_Levels)
 		{
 			level.RadianceVolume = Texture3D::Create(spec);
 			level.BounceVolume = Texture3D::Create(spec);
 			level.FinalRadianceVolume = level.RadianceVolume;
-			level.DirectionalVolume = Texture3D::Create(spec);
-			level.DirectionalBounceVolume = Texture3D::Create(spec);
+			level.DirectionalVolume = Texture3D::Create(directionalSpec);
+			level.DirectionalBounceVolume = Texture3D::Create(directionalSpec);
 			level.RadianceHistoryVolume = Texture3D::Create(historySpec);
 		}
 		s_RadianceHistoryValid = false;
@@ -949,6 +951,27 @@ namespace Odysseus
                 s_RadianceMipShader->Bind();
                 level.RadianceHistoryVolume->Bind(0);
                 level.RadianceHistoryVolume->BindImage(0, false, true, mip);
+                RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
+                    (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
+                RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+            }
+        }
+        // Directional radiance follows the same footprint hierarchy. Its alpha
+        // stores vector magnitude, so the alpha-weighted reduction preserves the
+        // dominant incoming-light direction at coarser cone footprints.
+        if (s_RadianceMipShader && s_RadianceMipUBO)
+        {
+            const uint32_t directionalMipCount = directionalSource->GetSpecification().MipLevels;
+            for (uint32_t mip = 1; mip < directionalMipCount; ++mip)
+            {
+                const uint32_t destinationResolution = Resolution >> mip;
+                PhaosRadianceMipData mipData{};
+                mipData.Settings = glm::ivec4(int(Resolution >> (mip - 1u)), int(destinationResolution), int(mip - 1u), 0);
+                s_RadianceMipUBO->SetData(0, sizeof(mipData), &mipData);
+                s_RadianceMipUBO->Bind();
+                s_RadianceMipShader->Bind();
+                directionalSource->Bind(0);
+                directionalSource->BindImage(0, false, true, mip);
                 RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
                     (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
                 RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
