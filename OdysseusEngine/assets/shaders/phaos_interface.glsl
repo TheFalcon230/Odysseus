@@ -67,7 +67,7 @@ bool SamplePhaosCascade(vec3 worldPosition, int cascadeIndex, float mipLevel,
     if (any(lessThan(uvw, vec3(0.0f))) || any(greaterThanEqual(uvw, vec3(1.0f))))
         return false;
 
-    vec3 sampleUVW = uvw + vec3(u_PhaosCascadeScrollOffset[cascadeIndex].xyz) / vec3(res);
+    vec3 sampleUVW = fract(uvw + vec3(u_PhaosCascadeScrollOffset[cascadeIndex].xyz) / vec3(res));
     float maxMip = float(textureQueryLevels(u_PhaosRadiance[cascadeIndex]) - 1);
     voxel = textureLod(u_PhaosRadiance[cascadeIndex], sampleUVW, clamp(mipLevel, 0.0, maxMip));
     directionalVoxel = texture(u_PhaosDirectionalRadiance[cascadeIndex], sampleUVW);
