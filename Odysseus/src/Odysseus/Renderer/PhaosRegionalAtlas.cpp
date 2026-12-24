@@ -154,26 +154,26 @@ namespace Odysseus
 			return;
 
 		const glm::ivec3 baseOrigin = GetSlotOrigin(slot);
-		const Ref<Texture3D> mipTextures[] = { m_Radiance, m_Bounce, m_Directional };
-		for (const Ref<Texture3D>& texture : mipTextures)
+		for (uint32_t mip = 1; mip < 6; ++mip)
 		{
-			for (uint32_t mip = 1; mip < 6; ++mip)
-			{
-				const int sourceResolution = int(BrickResolution >> (mip - 1));
-				const int destinationResolution = int(BrickResolution >> mip);
-				RadianceMipData data{};
-				data.SourceOrigin = glm::ivec4(baseOrigin / int(1u << (mip - 1)), 0);
-				data.DestinationOrigin = glm::ivec4(baseOrigin / int(1u << mip), 0);
-				data.Settings = glm::ivec4(sourceResolution, destinationResolution, int(mip - 1), 0);
-				m_RadianceMipUBO->SetData(0, sizeof(data), &data);
-				m_RadianceMipUBO->Bind();
-				m_RadianceMipShader->Bind();
-				texture->Bind(0);
-				texture->BindImage(0, false, true, mip);
-				RenderCommand::DispatchCompute((destinationResolution + 3) / 4,
-					(destinationResolution + 3) / 4, (destinationResolution + 3) / 4);
-				RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
-			}
+			const int sourceResolution = int(BrickResolution >> (mip - 1));
+			const int destinationResolution = int(BrickResolution >> mip);
+			RadianceMipData data{};
+			data.SourceOrigin = glm::ivec4(baseOrigin / int(1u << (mip - 1)), 0);
+			data.DestinationOrigin = glm::ivec4(baseOrigin / int(1u << mip), 0);
+			data.Settings = glm::ivec4(sourceResolution, destinationResolution, int(mip - 1), 0);
+			m_RadianceMipUBO->SetData(0, sizeof(data), &data);
+			m_RadianceMipUBO->Bind();
+			m_RadianceMipShader->Bind();
+			m_Radiance->Bind(0);
+			m_Bounce->Bind(1);
+			m_Directional->Bind(2);
+			m_Radiance->BindImage(0, false, true, mip);
+			m_Bounce->BindImage(1, false, true, mip);
+			m_Directional->BindImage(2, false, true, mip);
+			RenderCommand::DispatchCompute((destinationResolution + 3) / 4,
+				(destinationResolution + 3) / 4, (destinationResolution + 3) / 4);
+			RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 		}
 	}
 
