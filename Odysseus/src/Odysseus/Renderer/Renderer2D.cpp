@@ -748,8 +748,10 @@ namespace Odysseus
 		if (sceneSpec.Width == 0 || sceneSpec.Height == 0)
 			return;
 
-		const uint32_t traceWidth = std::max(1u, (sceneSpec.Width + 7u) / 8u);
-		const uint32_t traceHeight = std::max(1u, (sceneSpec.Height + 7u) / 8u);
+		const uint32_t traceDivisor = settings.TraceResolutionDivider == 4 || settings.TraceResolutionDivider == 16
+			? static_cast<uint32_t>(settings.TraceResolutionDivider) : 8u;
+		const uint32_t traceWidth = std::max(1u, (sceneSpec.Width + traceDivisor - 1u) / traceDivisor);
+		const uint32_t traceHeight = std::max(1u, (sceneSpec.Height + traceDivisor - 1u) / traceDivisor);
 		const auto resizeFullResolution = [&sceneSpec](const Ref<Framebuffer>& framebuffer)
 		{
 			const auto& spec = framebuffer->GetSpecification();
@@ -806,8 +808,8 @@ namespace Odysseus
 		s_Data.SSGIShader->SetInt("u_SecondBounceInput", 7);
 		s_Data.SSGIShader->SetInt("u_HistoryInput", 8);
 
-		// Trace at 1/8 linear resolution. Full-resolution depth/radiance inputs
-		// retain accurate hit validation while reducing the ray target to 1/64 pixels.
+		// Trace at the selected reduced resolution. Full-resolution depth/radiance inputs
+		// retain accurate hit validation while keeping the ray target substantially smaller.
 		ssgiData.SurfaceParameters.z = 0.0f;
 		ssgiData.SurfaceParameters.w = 1.0f;
 		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
