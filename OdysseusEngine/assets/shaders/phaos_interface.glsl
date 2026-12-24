@@ -116,6 +116,23 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
                 directionalVoxel = candidateDirectional;
                 voxelSize = candidateVoxelSize;
                 hasVoxel = true;
+
+                // Cross-fade to the next clipmap over the final mip interval,
+                // avoiding a hard resolution step when the cone outgrows this level.
+                if (cascade < 4 && mip > maxClipmapMip - 1.0f)
+                {
+                    vec4 coarseVoxel = vec4(0.0f);
+                    vec4 coarseDirectional = vec4(0.0f);
+                    float coarseVoxelSize = cascadeVoxelSize * 2.0f;
+                    if (SamplePhaosCascade(worldPosition, cascade + 1, mip - 1.0f,
+                        coarseVoxel, coarseDirectional, coarseVoxelSize) && coarseVoxel.a > 0.0f)
+                    {
+                        float transition = smoothstep(maxClipmapMip - 1.0f, maxClipmapMip, mip);
+                        voxel = mix(voxel, coarseVoxel, transition);
+                        directionalVoxel = mix(directionalVoxel, coarseDirectional, transition);
+                        voxelSize = mix(voxelSize, coarseVoxelSize, transition);
+                    }
+                }
                 break;
             }
         }
