@@ -179,6 +179,13 @@ namespace Odysseus
 		}
 	}
 
+	void PhaosRegionalAtlas::BindForDebug() const
+	{
+		if (!IsInitialized() || !m_BrickUBO) return;
+		m_BrickUBO->Bind();
+		m_Albedo->Bind(0);
+	}
+
 	void PhaosRegionalAtlas::BindForSampling() const
 	{
 		if (!IsInitialized() || !m_BrickUBO)
