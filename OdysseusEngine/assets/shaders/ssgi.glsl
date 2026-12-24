@@ -221,7 +221,11 @@ void main()
 				}
 		}
 		if (totalWeight <= 0.0001f)
-			gi = texture(u_GIInput, v_TexCoord).rgb;
+		{
+			ivec2 giSize = textureSize(u_GIInput, 0);
+			ivec2 giPixel = clamp(ivec2(v_TexCoord * vec2(giSize)), ivec2(0), giSize - 1);
+			gi = texelFetch(u_GIInput, giPixel, 0).rgb;
+		}
 		else
 			gi /= totalWeight;
 
@@ -320,7 +324,12 @@ void main()
 			if (any(lessThan(sampleUV, vec2(0.0f))) || any(greaterThan(sampleUV, vec2(1.0f))))
 				continue;
 
-			float sampleDepth = texture(u_SceneDepth, sampleUV).r;
+			// Snap hit tests to one depth/color texel. Linear filtering here can
+			// blend foreground and background across a thin opening.
+			ivec2 sceneSize = textureSize(u_SceneDepth, 0);
+			ivec2 scenePixel = clamp(ivec2(sampleUV * vec2(sceneSize)), ivec2(0), sceneSize - 1);
+			sampleUV = (vec2(scenePixel) + 0.5f) / vec2(sceneSize);
+			float sampleDepth = texelFetch(u_SceneDepth, scenePixel, 0).r;
 			if (sampleDepth >= 0.999999f)
 				continue;
 
@@ -350,9 +359,12 @@ void main()
 				vec3 receiverToHitDirection = receiverToHit * inversesqrt(hitDistanceSquared);
 				float receiverCosine = max(dot(normal, receiverToHitDirection), 0.0f);
 				float hitCosine = max(dot(hitNormal, -receiverToHitDirection), 0.0f);
+				ivec2 radiancePixel = clamp(ivec2(sampleUV * vec2(textureSize(u_SceneColor, 0))),
+					ivec2(0), textureSize(u_SceneColor, 0) - 1);
 				vec3 radiance = ssgiPass == 3
-					? texture(u_GIInput, sampleUV).rgb
-					: pow(max(texture(u_SceneColor, sampleUV).rgb, vec3(0.0f)), vec3(2.2f));
+					? texelFetch(u_GIInput, clamp(ivec2(sampleUV * vec2(textureSize(u_GIInput, 0))),
+						ivec2(0), textureSize(u_GIInput, 0) - 1), 0).rgb
+					: pow(max(texelFetch(u_SceneColor, radiancePixel, 0).rgb, vec3(0.0f)), vec3(2.2f));
 				float distanceAttenuation = 1.0f / max(sqrt(hitDistanceSquared), 1.0f);
 				float rangeFade = 1.0f - distanceAlongRay / rayLength;
 				indirectRadiance += radiance * receiverCosine * hitCosine * distanceAttenuation * rangeFade;
