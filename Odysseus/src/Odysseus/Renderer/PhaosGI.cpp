@@ -489,8 +489,12 @@ namespace Odysseus
 		Texture3DSpecification historySpec = spec;
 		historySpec.Repeat = false; // Mip filtering must clamp at clipmap window edges, not wrap across unrelated world bounds.
 		uint32_t radianceMipLevels = 1;
-		for (uint32_t dimension = Resolution; dimension > 1 && radianceMipLevels < 5; dimension >>= 1)
+		uint32_t mipAlignment = 1;
+		while (radianceMipLevels < 5 && Resolution % (mipAlignment * 2u) == 0u)
+		{
+			mipAlignment *= 2u;
 			++radianceMipLevels;
+		}
 		historySpec.MipLevels = radianceMipLevels;
 		for (auto& level : s_Levels)
 		{
@@ -577,9 +581,12 @@ namespace Odysseus
 			// Keep the toroidal origin aligned to the radiance mip footprint so each
 			// mip texel always represents the same world-space voxel block.
 			uint32_t mipLevels = 1;
-			for (uint32_t dimension = Resolution; dimension > 1 && mipLevels < 5; dimension >>= 1)
+			uint32_t mipAlignment = 1;
+			while (mipLevels < 5 && Resolution % (mipAlignment * 2u) == 0u)
+			{
+				mipAlignment *= 2u;
 				++mipLevels;
-			const int mipAlignment = 1 << (mipLevels - 1u);
+			}
 			const glm::ivec3 newWindowMin = glm::ivec3(glm::floor(glm::vec3(rawWindowMin) / float(mipAlignment)) * float(mipAlignment));
 			const glm::ivec3 oldWindowMin = level.WindowMin;
 			level.WindowMin = newWindowMin;
