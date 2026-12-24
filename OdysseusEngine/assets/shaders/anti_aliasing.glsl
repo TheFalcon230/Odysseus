@@ -17,11 +17,17 @@ layout(binding = 0) uniform sampler2D u_SceneColor;
 layout(binding = 1) uniform sampler2D u_SceneDepth;
 layout(binding = 2) uniform sampler2D u_HistoryColor;
 
-uniform int u_Mode; // 1 = FXAA, 2 = TAA
-uniform int u_HistoryValid;
-uniform vec2 u_TexelSize;
-uniform mat4 u_InverseViewProjection;
-uniform mat4 u_PreviousViewProjection;
+layout(std140, binding = 7) uniform AntiAliasingData
+{
+    // x = mode (1 = FXAA, 2 = TAA), y = history valid, zw = texel size.
+    vec4 u_AASettings;
+    mat4 u_InverseViewProjection;
+    mat4 u_PreviousViewProjection;
+};
+
+#define u_Mode int(u_AASettings.x)
+#define u_HistoryValid int(u_AASettings.y)
+#define u_TexelSize u_AASettings.zw
 
 vec3 SampleColor(vec2 uv) { return texture(u_SceneColor, clamp(uv, vec2(0.0), vec2(1.0))).rgb; }
 
