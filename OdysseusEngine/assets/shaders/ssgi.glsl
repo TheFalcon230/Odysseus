@@ -5,6 +5,30 @@
 layout(location = 0) in vec2 a_Position;
 layout(location = 0) out vec2 v_TexCoord;
 
+// Reject candidate radiance samples that lie on a depth silhouette. A single
+// low-resolution GI sample can otherwise mix a bright surface through a thin opening.
+bool IsDepthDiscontinuityAtUV(vec2 uv, vec3 centerPosition, float pixelWorldSize, float thickness)
+{
+	vec2 texel = 1.0f / vec2(textureSize(u_SceneDepth, 0));
+	const vec2 offsets[4] = vec2[4](
+		vec2(texel.x, 0.0f), vec2(-texel.x, 0.0f),
+		vec2(0.0f, texel.y), vec2(0.0f, -texel.y));
+	float edgeThreshold = max(pixelWorldSize * 3.0f, thickness * 4.0f);
+	for (int i = 0; i < 4; ++i)
+	{
+		vec2 neighborUV = uv + offsets[i];
+		if (any(lessThan(neighborUV, vec2(0.0f))) || any(greaterThan(neighborUV, vec2(1.0f))))
+			return true;
+		float neighborDepth = texture(u_SceneDepth, neighborUV).r;
+		if (neighborDepth >= 0.999999f)
+			return true;
+		vec3 neighborPosition = ReconstructWorldPosition(neighborUV, neighborDepth);
+		if (length(neighborPosition - centerPosition) > edgeThreshold)
+			return true;
+	}
+	return false;
+}
+
 void main()
 {
 	v_TexCoord = a_Position * 0.5f + 0.5f;
@@ -161,7 +185,7 @@ void main()
 				neighborhoodMax = max(neighborhoodMax, sampleGI);
 			}
 		vec3 clampedHistory = clamp(history.rgb, neighborhoodMin, neighborhoodMax);
-		FragColor = vec4(mix(currentGI, clampedHistory, 0.88f), currentDepth);
+		FragColor = vec4(mix(currentGI, clampedHistory, 0.65f), currentDepth);
 		return;
 	}
 
@@ -303,13 +327,23 @@ void main()
 			vec3 surfacePosition = ReconstructWorldPosition(sampleUV, sampleDepth);
 			vec3 sampleViewDirection = normalize(u_CameraPositionAndIntensity.xyz - rayPosition);
 			float depthSeparation = dot(surfacePosition - rayPosition, sampleViewDirection);
-			float hitThickness = thickness + distanceAlongRay * u_SSGISurfaceParameters.y;
+			float hitThickness = min(
+				thickness + distanceAlongRay * u_SSGISurfaceParameters.y,
+				max(thickness * 3.0f, pixelWorldSize * 2.0f));
 			if (depthSeparation > 0.0f && depthSeparation < hitThickness
 				&& dot(surfacePosition - worldPosition, direction) > 0.0f)
 			{
-				vec3 hitNormal = ReconstructNormal(sampleUV);
-				if (dot(hitNormal, u_CameraPositionAndIntensity.xyz - surfacePosition) < 0.0f)
-					hitNormal = -hitNormal;
+				vec3 hitPosition, hitNormal;
+				float hitPixelWorldSize;
+				if (!ReconstructSurface(sampleUV, hitPosition, hitNormal, hitPixelWorldSize))
+					continue;
+				if (IsDepthDiscontinuityAtUV(sampleUV, hitPosition, hitPixelWorldSize, hitThickness))
+					continue;
+				// Validate the intersection against the candidate surface plane as well
+				// as camera depth; this rejects samples that merely cross a silhouette.
+				float planeDistance = abs(dot(rayPosition - hitPosition, hitNormal));
+				if (planeDistance > hitThickness * 1.5f)
+					continue;
 
 				vec3 receiverToHit = surfacePosition - worldPosition;
 				float hitDistanceSquared = max(dot(receiverToHit, receiverToHit), 0.0001f);
