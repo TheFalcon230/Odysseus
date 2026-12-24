@@ -124,6 +124,17 @@ layout(std140, binding = 1) uniform LightBuffer
 	ivec4 u_LightCounts;
 };
 
+layout(std140, binding = 7) uniform SkyAtmosphereBuffer
+{
+	mat4 u_SkyInverseViewProjection;
+	vec4 u_SkyCameraPosition;
+	vec4 u_SkyZenithColor;
+	vec4 u_SkyHorizonColor;
+	vec4 u_SkyGroundColor;
+	vec4 u_SkySunDirectionAndIntensity;
+	vec4 u_SkyParameters;
+};
+
 layout(std140, binding = 3) uniform ShadowDataBuffer
 {
 	mat4 u_LightViewProjection[4];
@@ -222,6 +233,13 @@ void main()
 			? CalculateShadowVisibility(geometricNormal, L, cascadeIndex) : 1.0f;
 		Lo += (kD * albedo.rgb / PI + specular) * albedo.rgb * radiance * NdotL * ao * visibility;
 	}
+
+	vec3 skyIrradiance;
+	if (N.y >= 0.0f)
+		skyIrradiance = mix(u_SkyHorizonColor.rgb, u_SkyZenithColor.rgb, smoothstep(0.0f, 1.0f, N.y));
+	else
+		skyIrradiance = mix(u_SkyHorizonColor.rgb, u_SkyGroundColor.rgb, smoothstep(0.0f, 1.0f, -N.y));
+	Lo += albedo.rgb * skyIrradiance * (u_SkyParameters.x / PI) * (1.0f - metallic) * ao;
 
 	if (IsPhaosEnabled())
 		Lo += (1.0f - metallic) * EvaluatePhaosIrradiance(Pos, N) * GetPhaosIntensity();
