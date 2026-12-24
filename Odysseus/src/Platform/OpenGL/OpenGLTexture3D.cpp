@@ -107,14 +107,18 @@ namespace Odysseus
 			glClearTexImage(m_RendererID, static_cast<GLint>(level), m_DataFormat, m_DataType, nullptr);
 	}
 
-	void OpenGLTexture3D::ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth)
+	void OpenGLTexture3D::ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth, uint32_t mipLevel)
 	{
 		if (width == 0 || height == 0 || depth == 0) return;
-		ODC_CORE_ASSERT(x <= m_Specification.Width && width <= m_Specification.Width - x
-			&& y <= m_Specification.Height && height <= m_Specification.Height - y
-			&& z <= m_Specification.Depth && depth <= m_Specification.Depth - z,
+		ODC_CORE_ASSERT(mipLevel < m_Specification.MipLevels, "Texture3D clear mip level is out of range");
+		const uint32_t mipWidth = std::max(1u, m_Specification.Width >> mipLevel);
+		const uint32_t mipHeight = std::max(1u, m_Specification.Height >> mipLevel);
+		const uint32_t mipDepth = std::max(1u, m_Specification.Depth >> mipLevel);
+		ODC_CORE_ASSERT(x <= mipWidth && width <= mipWidth - x
+			&& y <= mipHeight && height <= mipHeight - y
+			&& z <= mipDepth && depth <= mipDepth - z,
 			"Texture3D clear region is out of bounds");
-		glClearTexSubImage(m_RendererID, 0, static_cast<GLint>(x), static_cast<GLint>(y), static_cast<GLint>(z),
+		glClearTexSubImage(m_RendererID, static_cast<GLint>(mipLevel), static_cast<GLint>(x), static_cast<GLint>(y), static_cast<GLint>(z),
 			static_cast<GLsizei>(width), static_cast<GLsizei>(height), static_cast<GLsizei>(depth),
 			m_DataFormat, m_DataType, nullptr);
 	}
