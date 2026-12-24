@@ -2,6 +2,8 @@
 #include "Odysseus/Renderer/PhaosRegionalAtlas.h"
 #include "Odysseus/Renderer/RenderCommand.h"
 
+#include <algorithm>
+
 namespace Odysseus
 {
 	bool PhaosRegionalAtlas::Initialize()
