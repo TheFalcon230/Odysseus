@@ -231,7 +231,8 @@ void main()
 			++cascadeIndex;
 		float visibility = (u_ShadowSettings.x != 0 && i == u_ShadowSettings.y)
 			? CalculateShadowVisibility(geometricNormal, L, cascadeIndex) : 1.0f;
-		Lo += (kD * albedo.rgb / PI + specular) * albedo.rgb * radiance * NdotL * ao * visibility;
+		// Diffuse is albedo-modulated; the specular BRDF is not.
+		Lo += (kD * albedo.rgb / PI + specular) * radiance * NdotL * ao * visibility;
 	}
 
 	vec3 skyIrradiance;
@@ -244,7 +245,9 @@ void main()
 	if (IsPhaosEnabled())
 		Lo += (1.0f - metallic) * EvaluatePhaosIrradiance(Pos, N) * GetPhaosIntensity();
 
-	vec3 finalColor = (exp(Lo) - 1.0f) / exp(Lo);
+	// Stable equivalent of (exp(Lo) - 1) / exp(Lo), avoiding HDR overflow.
+	vec3 mappedColor = vec3(1.0f) - exp(-max(Lo, vec3(0.0f)));
+	vec3 finalColor = clamp(mappedColor, vec3(0.0f), vec3(1.0f));
 	FragColor = vec4(pow(finalColor, vec3(1.0f / 2.2f)), albedo.a);
 
 	ID = v_EntityID;
