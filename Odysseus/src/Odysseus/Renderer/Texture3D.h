@@ -36,8 +36,8 @@ namespace Odysseus
 
 		/// <summary>Clear every mip level to zero.</summary>
 		virtual void Clear() = 0;
-		/// <summary>Clear a bounded region of mip level zero.</summary>
-		virtual void ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth) = 0;
+		/// <summary>Clear a bounded region at the selected mip level (coordinates are in that mip's texel space).</summary>
+		virtual void ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth, uint32_t mipLevel = 0) = 0;
 
 		/// <summary>
 		/// Upload tightly-packed texels to a bounded region of mip level zero.

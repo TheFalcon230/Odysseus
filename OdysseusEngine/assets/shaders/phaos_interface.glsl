@@ -21,18 +21,24 @@ bool SamplePhaosRegional(vec3 worldPosition, float coneRadius,
     directional = vec4(0.0);
     voxelSize = 0.0;
     float bestSize = 1e30;
+    float bestMipError = 1e30;
     int count = clamp(u_PhaosRegionalSettings.x, 0, 128);
     int resolution = max(u_PhaosRegionalSettings.y, 1);
     for (int i = 0; i < count; ++i)
     {
         PhaosRegionalBrickEntry brick = u_PhaosRegionalBricks[i];
         float size = brick.OriginAndVoxelSize.w;
-        if (size <= 0.0 || size >= bestSize) continue;
+        if (size <= 0.0) continue;
         vec3 local = (worldPosition - brick.OriginAndVoxelSize.xyz) / size;
         if (any(lessThan(local, vec3(0.0))) || any(greaterThanEqual(local, vec3(float(resolution))))) continue;
 
         float maxMip = float(textureQueryLevels(u_PhaosRegionalRadiance) - 1);
-        float mip = clamp(log2(max(coneRadius / size, 1.0)), 0.0, maxMip);
+        float requestedMip = log2(max(coneRadius / size, 1.0));
+        float mip = clamp(requestedMip, 0.0, maxMip);
+        float mipError = abs(requestedMip - mip);
+        if (mipError > bestMipError + 1e-4
+            || (abs(mipError - bestMipError) <= 1e-4 && size >= bestSize))
+            continue;
         float footprint = exp2(mip);
         vec3 safeLocal = clamp(local, vec3(0.5 * footprint),
             vec3(float(resolution) - 0.5 * footprint));
@@ -45,6 +51,7 @@ bool SamplePhaosRegional(vec3 worldPosition, float coneRadius,
         directional = textureLod(u_PhaosRegionalDirectionalRadiance, atlasUVW, mip);
         voxelSize = size;
         bestSize = size;
+        bestMipError = mipError;
     }
     return radiance.a > 0.0;
 }
@@ -70,7 +77,8 @@ bool SamplePhaosCascade(vec3 worldPosition, int cascadeIndex, float mipLevel,
     vec3 sampleUVW = fract(uvw + vec3(u_PhaosCascadeScrollOffset[cascadeIndex].xyz) / vec3(res));
     float maxMip = float(textureQueryLevels(u_PhaosRadiance[cascadeIndex]) - 1);
     voxel = textureLod(u_PhaosRadiance[cascadeIndex], sampleUVW, clamp(mipLevel, 0.0, maxMip));
-    directionalVoxel = texture(u_PhaosDirectionalRadiance[cascadeIndex], sampleUVW);
+    float directionalMaxMip = float(textureQueryLevels(u_PhaosDirectionalRadiance[cascadeIndex]) - 1);
+    directionalVoxel = textureLod(u_PhaosDirectionalRadiance[cascadeIndex], sampleUVW, clamp(mipLevel, 0.0, directionalMaxMip));
     return true;
 }
 
@@ -89,10 +97,12 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
         float voxelSize = baseVoxelSize;
         bool hasVoxel = false;
 
-        // Prefer the finest clipmap that contains actual radiance. Its mip LOD
-        // is selected from the cone footprint, rather than treating clipmaps
-        // themselves as the only available filtering hierarchy.
-        for (int cascade = 0; cascade < 5; ++cascade)
+        // Use the mip hierarchy first, then advance to coarser clipmaps when
+        // the cone footprint exceeds the finest cascade's available mip range.
+        float maxClipmapMip = float(textureQueryLevels(u_PhaosRadiance[0]) - 1);
+        float desiredMip = log2(max(coneRadius / baseVoxelSize, 1.0f));
+        int preferredCascade = clamp(int(ceil(max(desiredMip - maxClipmapMip, 0.0f))), 0, 4);
+        for (int cascade = preferredCascade; cascade < 5; ++cascade)
         {
             float cascadeVoxelSize = baseVoxelSize * exp2(float(cascade));
             float mip = log2(max(coneRadius / cascadeVoxelSize, 1.0f));
@@ -106,6 +116,23 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
                 directionalVoxel = candidateDirectional;
                 voxelSize = candidateVoxelSize;
                 hasVoxel = true;
+
+                // Cross-fade to the next clipmap over the final mip interval,
+                // avoiding a hard resolution step when the cone outgrows this level.
+                if (cascade < 4 && mip > maxClipmapMip - 1.0f)
+                {
+                    vec4 coarseVoxel = vec4(0.0f);
+                    vec4 coarseDirectional = vec4(0.0f);
+                    float coarseVoxelSize = cascadeVoxelSize * 2.0f;
+                    if (SamplePhaosCascade(worldPosition, cascade + 1, mip - 1.0f,
+                        coarseVoxel, coarseDirectional, coarseVoxelSize) && coarseVoxel.a > 0.0f)
+                    {
+                        float transition = smoothstep(maxClipmapMip - 1.0f, maxClipmapMip, mip);
+                        voxel = mix(voxel, coarseVoxel, transition);
+                        directionalVoxel = mix(directionalVoxel, coarseDirectional, transition);
+                        voxelSize = mix(voxelSize, coarseVoxelSize, transition);
+                    }
+                }
                 break;
             }
         }

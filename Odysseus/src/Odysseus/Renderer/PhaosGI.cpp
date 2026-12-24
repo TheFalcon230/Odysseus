@@ -505,13 +505,15 @@ namespace Odysseus
 			++radianceMipLevels;
 		}
 		historySpec.MipLevels = radianceMipLevels;
+		Texture3DSpecification directionalSpec = spec;
+		directionalSpec.MipLevels = radianceMipLevels;
 		for (auto& level : s_Levels)
 		{
 			level.RadianceVolume = Texture3D::Create(spec);
 			level.BounceVolume = Texture3D::Create(spec);
 			level.FinalRadianceVolume = level.RadianceVolume;
-			level.DirectionalVolume = Texture3D::Create(spec);
-			level.DirectionalBounceVolume = Texture3D::Create(spec);
+			level.DirectionalVolume = Texture3D::Create(directionalSpec);
+			level.DirectionalBounceVolume = Texture3D::Create(directionalSpec);
 			level.RadianceHistoryVolume = Texture3D::Create(historySpec);
 		}
 		s_RadianceHistoryValid = false;
@@ -933,9 +935,8 @@ namespace Odysseus
         RenderCommand::DispatchCompute((Resolution + 3) / 4, (Resolution + 3) / 4, (Resolution + 3) / 4);
         RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
 
-        // Build alpha-aware radiance mips. RGB is averaged only over occupied
-        // samples, while alpha retains average coverage to avoid darkening sparse
-        // geometry and over-inflating opacity at coarse levels.
+        // Reduce radiance and directional radiance together. RGB is weighted by
+        // occupancy/vector magnitude, while alpha retains average coverage.
         const uint32_t mipCount = level.RadianceHistoryVolume->GetSpecification().MipLevels;
         if (s_RadianceMipShader && s_RadianceMipUBO)
         {
@@ -948,7 +949,9 @@ namespace Odysseus
                 s_RadianceMipUBO->Bind();
                 s_RadianceMipShader->Bind();
                 level.RadianceHistoryVolume->Bind(0);
+                directionalSource->Bind(1);
                 level.RadianceHistoryVolume->BindImage(0, false, true, mip);
+                directionalSource->BindImage(1, false, true, mip);
                 RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
                     (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
                 RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
