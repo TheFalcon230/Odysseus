@@ -26,10 +26,29 @@ namespace Odysseus
 
 		if (allowMouseInput)
 		{
+			const bool rightMouseButtonDown = Input::IsMouseButtonPressed(MouseCode::ButtonRight);
+
 			if (Input::IsMouseButtonPressed(MouseCode::ButtonMiddle))
 				MousePan(delta);
-			if (Input::IsMouseButtonPressed(MouseCode::ButtonRight))
+			if (rightMouseButtonDown)
+			{
 				MouseRotate(delta);
+
+				// GLFW key codes use the US physical-key layout. W/A/S/D therefore
+				// correspond to the Z/Q/S/D positions on an AZERTY keyboard.
+				glm::vec3 movement(0.0f);
+				if (Input::IsKeyPressed(KeyCode::W)) movement += GetForwardDirection(); // Z: forward
+				if (Input::IsKeyPressed(KeyCode::S)) movement -= GetForwardDirection(); // S: backward
+				if (Input::IsKeyPressed(KeyCode::A)) movement -= GetRightDirection();   // Q: left
+				if (Input::IsKeyPressed(KeyCode::D)) movement += GetRightDirection();   // D: right
+
+				const float movementLength = glm::length(movement);
+				if (movementLength > 0.0f)
+				{
+					constexpr float cameraMovementSpeed = 10.0f;
+					vecFocalPoint += (movement / movementLength) * cameraMovementSpeed * ts;
+				}
+			}
 			if (Input::IsMouseButtonPressed(MouseCode::ButtonLeft))
 				MouseZoom(delta.y);
 		}
