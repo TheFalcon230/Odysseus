@@ -149,16 +149,23 @@ namespace Odysseus
 	};
 
 	static Renderer2DData s_Data;
-	static GLuint s_PointShadowFramebuffer = 0;
-	static GLuint s_PointShadowCubemap = 0;
-	static GLuint s_DirectionalShadowFramebuffer = 0;
-	static GLuint s_DirectionalShadowTexture = 0;
-	static uint32_t s_DirectionalShadowResolution = 2048;
-	static uint32_t s_DirectionalShadowAllocatedResolution = 0;
-	static GLint s_PreviousPointShadowFramebuffer = 0;
-	static GLint s_PreviousPointShadowViewport[4] = {};
-	static bool s_PointShadowFaceActive = false;
-	static bool s_DirectionalShadowLayerActive = false;
+	// One owner for all shadow resources and pass state. Directional cascades and
+	// point-light cube faces retain separate GPU storage because their projections,
+	// resolutions and sampler types differ, but share allocation/binding/pass control.
+	struct ShadowResources
+	{
+		GLuint PointFramebuffer = 0;
+		GLuint PointCubeArray = 0;
+		GLuint DirectionalFramebuffer = 0;
+		GLuint DirectionalArray = 0;
+		uint32_t DirectionalResolution = 2048;
+		uint32_t DirectionalAllocatedResolution = 0;
+		GLint PreviousFramebuffer = 0;
+		GLint PreviousViewport[4] = {};
+		bool PointFaceActive = false;
+		bool DirectionalLayerActive = false;
+	};
+	static ShadowResources s_ShadowResources;
 	static Renderer2D::RenderPass s_ActivePass = Renderer2D::RenderPass::PostProcessing;
 	static bool s_IsPassActive = false;
 	static glm::mat4 s_PreviousSSGIViewProjection(1.0f);
@@ -169,30 +176,35 @@ namespace Odysseus
 	static void EnsurePointShadowResources();
 	static void EnsureDirectionalShadowResources();
 
-	static void BindPBRShaderForRendering()
+	static void BindShadowResourcesForSampling()
 	{
 		EnsurePointShadowResources();
 		EnsureDirectionalShadowResources();
+		glBindTextureUnit(3, s_ShadowResources.DirectionalArray);
+		glBindTextureUnit(4, s_ShadowResources.PointCubeArray);
+	}
+
+	static void BindPBRShaderForRendering()
+	{
 		s_Data.PBRShader->Bind();
 		s_Data.PBRShader->SetInt("u_ShadowMap", 3);
 		s_Data.PBRShader->SetInt("u_PointShadowMap", 4);
-		glBindTextureUnit(3, s_DirectionalShadowTexture);
-		glBindTextureUnit(4, s_PointShadowCubemap);
+		BindShadowResourcesForSampling();
 	}
 
 	static void EnsureDirectionalShadowResources()
 	{
-		if (s_DirectionalShadowFramebuffer != 0 && s_DirectionalShadowAllocatedResolution == s_DirectionalShadowResolution)
+		if (s_ShadowResources.DirectionalFramebuffer != 0 && s_ShadowResources.DirectionalAllocatedResolution == s_ShadowResources.DirectionalResolution)
 			return;
 
-		if (s_DirectionalShadowFramebuffer != 0)
-			glDeleteFramebuffers(1, &s_DirectionalShadowFramebuffer);
-		if (s_DirectionalShadowTexture != 0)
-			glDeleteTextures(1, &s_DirectionalShadowTexture);
+		if (s_ShadowResources.DirectionalFramebuffer != 0)
+			glDeleteFramebuffers(1, &s_ShadowResources.DirectionalFramebuffer);
+		if (s_ShadowResources.DirectionalArray != 0)
+			glDeleteTextures(1, &s_ShadowResources.DirectionalArray);
 
-		glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &s_DirectionalShadowTexture);
-		glBindTexture(GL_TEXTURE_2D_ARRAY, s_DirectionalShadowTexture);
-		glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT32F, s_DirectionalShadowResolution, s_DirectionalShadowResolution, Renderer2D::DirectionalShadowCascadeCount, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+		glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &s_ShadowResources.DirectionalArray);
+		glBindTexture(GL_TEXTURE_2D_ARRAY, s_ShadowResources.DirectionalArray);
+		glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT32F, s_ShadowResources.DirectionalResolution, s_ShadowResources.DirectionalResolution, Renderer2D::DirectionalShadowCascadeCount, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
 		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
@@ -202,27 +214,27 @@ namespace Odysseus
 		const float borderColor[] = { 1.0f, 1.0f, 1.0f, 1.0f };
 		glTexParameterfv(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BORDER_COLOR, borderColor);
 
-		glCreateFramebuffers(1, &s_DirectionalShadowFramebuffer);
+		glCreateFramebuffers(1, &s_ShadowResources.DirectionalFramebuffer);
 		GLint previousFramebuffer = 0;
 		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
-		glBindFramebuffer(GL_FRAMEBUFFER, s_DirectionalShadowFramebuffer);
-		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_DirectionalShadowTexture, 0, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, s_ShadowResources.DirectionalFramebuffer);
+		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_ShadowResources.DirectionalArray, 0, 0);
 		glDrawBuffer(GL_NONE);
 		glReadBuffer(GL_NONE);
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 			ODC_CORE_ERROR("Directional shadow framebuffer is incomplete");
 		glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
-		s_DirectionalShadowAllocatedResolution = s_DirectionalShadowResolution;
+		s_ShadowResources.DirectionalAllocatedResolution = s_ShadowResources.DirectionalResolution;
 	}
 
 	static void EnsurePointShadowResources()
 	{
-		if (s_PointShadowFramebuffer != 0)
+		if (s_ShadowResources.PointFramebuffer != 0)
 			return;
 
 		constexpr uint32_t shadowResolution = 1024;
-		glCreateTextures(GL_TEXTURE_CUBE_MAP_ARRAY, 1, &s_PointShadowCubemap);
-		glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, s_PointShadowCubemap);
+		glCreateTextures(GL_TEXTURE_CUBE_MAP_ARRAY, 1, &s_ShadowResources.PointCubeArray);
+		glBindTexture(GL_TEXTURE_CUBE_MAP_ARRAY, s_ShadowResources.PointCubeArray);
 		glTexImage3D(GL_TEXTURE_CUBE_MAP_ARRAY, 0, GL_DEPTH_COMPONENT32F, shadowResolution, shadowResolution, 6 * Renderer2DData::MaxLights, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
 		glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -232,11 +244,11 @@ namespace Odysseus
 		glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
 		glTexParameteri(GL_TEXTURE_CUBE_MAP_ARRAY, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 
-		glCreateFramebuffers(1, &s_PointShadowFramebuffer);
+		glCreateFramebuffers(1, &s_ShadowResources.PointFramebuffer);
 		GLint previousFramebuffer = 0;
 		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
-		glBindFramebuffer(GL_FRAMEBUFFER, s_PointShadowFramebuffer);
-		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_PointShadowCubemap, 0, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, s_ShadowResources.PointFramebuffer);
+		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_ShadowResources.PointCubeArray, 0, 0);
 		glDrawBuffer(GL_NONE);
 		glReadBuffer(GL_NONE);
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
@@ -333,13 +345,13 @@ namespace Odysseus
 			return false;
 		}
 
-		s_DirectionalShadowResolution = resolution;
+		s_ShadowResources.DirectionalResolution = resolution;
 		return true;
 	}
 
 	uint32_t Renderer2D::GetDirectionalShadowResolution()
 	{
-		return s_DirectionalShadowResolution;
+		return s_ShadowResources.DirectionalResolution;
 	}
 
 	void Renderer2D::Init()
@@ -488,18 +500,18 @@ namespace Odysseus
 		//ODC_PROFILE_FUNCTION();
 
 		delete[] s_Data.SpriteVertexBufferBase;
-		if (s_PointShadowFramebuffer != 0)
-			glDeleteFramebuffers(1, &s_PointShadowFramebuffer);
-		if (s_PointShadowCubemap != 0)
-			glDeleteTextures(1, &s_PointShadowCubemap);
-		if (s_DirectionalShadowFramebuffer != 0)
-			glDeleteFramebuffers(1, &s_DirectionalShadowFramebuffer);
-		if (s_DirectionalShadowTexture != 0)
-			glDeleteTextures(1, &s_DirectionalShadowTexture);
-		s_PointShadowFramebuffer = 0;
-		s_PointShadowCubemap = 0;
-		s_DirectionalShadowFramebuffer = 0;
-		s_DirectionalShadowTexture = 0;
+		if (s_ShadowResources.PointFramebuffer != 0)
+			glDeleteFramebuffers(1, &s_ShadowResources.PointFramebuffer);
+		if (s_ShadowResources.PointCubeArray != 0)
+			glDeleteTextures(1, &s_ShadowResources.PointCubeArray);
+		if (s_ShadowResources.DirectionalFramebuffer != 0)
+			glDeleteFramebuffers(1, &s_ShadowResources.DirectionalFramebuffer);
+		if (s_ShadowResources.DirectionalArray != 0)
+			glDeleteTextures(1, &s_ShadowResources.DirectionalArray);
+		s_ShadowResources.PointFramebuffer = 0;
+		s_ShadowResources.PointCubeArray = 0;
+		s_ShadowResources.DirectionalFramebuffer = 0;
+		s_ShadowResources.DirectionalArray = 0;
 
 		Phaos::Shutdown();
 	}
@@ -639,10 +651,10 @@ namespace Odysseus
 	void Odysseus::Renderer2D::BeginShadowPass(const glm::mat4& lightViewProjection, int directionalLightIndex, float lightDepthRange, uint32_t shadowMapResolution, float worldUnitsPerTexel, int cascadeIndex, float cascadeFarDistance)
 	{
 		EnsureDirectionalShadowResources();
-		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &s_PreviousPointShadowFramebuffer);
-		glGetIntegerv(GL_VIEWPORT, s_PreviousPointShadowViewport);
-		glBindFramebuffer(GL_FRAMEBUFFER, s_DirectionalShadowFramebuffer);
-		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_DirectionalShadowTexture, 0, cascadeIndex);
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &s_ShadowResources.PreviousFramebuffer);
+		glGetIntegerv(GL_VIEWPORT, s_ShadowResources.PreviousViewport);
+		glBindFramebuffer(GL_FRAMEBUFFER, s_ShadowResources.DirectionalFramebuffer);
+		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_ShadowResources.DirectionalArray, 0, cascadeIndex);
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 			ODC_CORE_ERROR("Directional shadow cascade {0} framebuffer is incomplete", cascadeIndex);
 		glViewport(0, 0, shadowMapResolution, shadowMapResolution);
@@ -659,17 +671,17 @@ namespace Odysseus
 		RenderCommand::SetDepthTest(true);
 		RenderCommand::SetPolygonOffset(true, 1.1f, 4.0f);
 		s_Data.ShadowShader->Bind();
-		s_DirectionalShadowLayerActive = true;
+		s_ShadowResources.DirectionalLayerActive = true;
 	}
 
 	void Renderer2D::BeginPointShadowFace(const glm::mat4& lightViewProjection, const glm::vec3& lightPosition, float farPlane, int pointLightIndex, uint32_t faceIndex, uint32_t shadowMapResolution)
 	{
 		EnsurePointShadowResources();
-		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &s_PreviousPointShadowFramebuffer);
-		glGetIntegerv(GL_VIEWPORT, s_PreviousPointShadowViewport);
-		glBindFramebuffer(GL_FRAMEBUFFER, s_PointShadowFramebuffer);
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &s_ShadowResources.PreviousFramebuffer);
+		glGetIntegerv(GL_VIEWPORT, s_ShadowResources.PreviousViewport);
+		glBindFramebuffer(GL_FRAMEBUFFER, s_ShadowResources.PointFramebuffer);
 		const uint32_t layer = static_cast<uint32_t>(pointLightIndex) * 6 + faceIndex;
-		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_PointShadowCubemap, 0, static_cast<GLint>(layer));
+		glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, s_ShadowResources.PointCubeArray, 0, static_cast<GLint>(layer));
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 			ODC_CORE_ERROR("Point-light shadow cubemap layer {0} is incomplete", layer);
 		glViewport(0, 0, shadowMapResolution, shadowMapResolution);
@@ -686,7 +698,7 @@ namespace Odysseus
 		RenderCommand::SetDepthWrite(true);
 		RenderCommand::SetPolygonOffset(false);
 		s_Data.ShadowShader->Bind();
-		s_PointShadowFaceActive = true;
+		s_ShadowResources.PointFaceActive = true;
 	}
 
 	void Renderer2D::DrawSpriteShadow(const glm::mat4& transform)
@@ -707,20 +719,20 @@ namespace Odysseus
 	void Renderer2D::EndShadowPass()
 	{
 		RenderCommand::SetPolygonOffset(false);
-		if (s_DirectionalShadowLayerActive)
+		if (s_ShadowResources.DirectionalLayerActive)
 		{
-			glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(s_PreviousPointShadowFramebuffer));
-			glViewport(s_PreviousPointShadowViewport[0], s_PreviousPointShadowViewport[1], s_PreviousPointShadowViewport[2], s_PreviousPointShadowViewport[3]);
-			s_DirectionalShadowLayerActive = false;
-			glBindTextureUnit(3, s_DirectionalShadowTexture);
+			glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(s_ShadowResources.PreviousFramebuffer));
+			glViewport(s_ShadowResources.PreviousViewport[0], s_ShadowResources.PreviousViewport[1], s_ShadowResources.PreviousViewport[2], s_ShadowResources.PreviousViewport[3]);
+			s_ShadowResources.DirectionalLayerActive = false;
+			glBindTextureUnit(3, s_ShadowResources.DirectionalArray);
 			return;
 		}
-		if (s_PointShadowFaceActive)
+		if (s_ShadowResources.PointFaceActive)
 		{
-			glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(s_PreviousPointShadowFramebuffer));
-			glViewport(s_PreviousPointShadowViewport[0], s_PreviousPointShadowViewport[1], s_PreviousPointShadowViewport[2], s_PreviousPointShadowViewport[3]);
-			s_PointShadowFaceActive = false;
-			glBindTextureUnit(4, s_PointShadowCubemap);
+			glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(s_ShadowResources.PreviousFramebuffer));
+			glViewport(s_ShadowResources.PreviousViewport[0], s_ShadowResources.PreviousViewport[1], s_ShadowResources.PreviousViewport[2], s_ShadowResources.PreviousViewport[3]);
+			s_ShadowResources.PointFaceActive = false;
+			glBindTextureUnit(4, s_ShadowResources.PointCubeArray);
 			return;
 		}
 	}
