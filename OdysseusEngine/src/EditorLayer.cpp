@@ -458,9 +458,18 @@ namespace Odysseus
 
 					if (bIsPhaosEnabled)
 					{
+						bool showRegionalVoxels = Phaos::IsRegionalDebugEnabled();
+						if (ImGui::Checkbox("Show all resident regional voxels", &showRegionalVoxels))
+							Phaos::SetRegionalDebug(showRegionalVoxels);
+						if (ImGui::IsItemHovered())
+							ImGui::SetTooltip("Display occupied voxels from every resident regional brick, instead of a single near-field clipmap.");
+
 						int phaosLevel = Phaos::GetDebugLevel();
-						if (ImGui::SliderInt("Phaos debug level (0 = off)", &phaosLevel, 0, Phaos::GetLevelCount()))
+						if (!showRegionalVoxels)
+					{
+						if (ImGui::SliderInt("Phaos clipmap level (0 = off)", &phaosLevel, 0, Phaos::GetLevelCount()))
 							Phaos::SetDebugLevel(phaosLevel);
+					}
 
 						uint32_t phaosResolution = Phaos::GetResolution();
 						if (ImGui::SliderInt("Phaos resolution", (int*)&phaosResolution, 16, 128))

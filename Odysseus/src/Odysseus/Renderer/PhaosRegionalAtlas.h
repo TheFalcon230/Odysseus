@@ -30,6 +30,8 @@ namespace Odysseus
 		void PropagateIndirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
 		void GenerateRadianceMips(uint32_t slot);
 		void BindForSampling() const;
+		void BindForDebug() const;
+		uint32_t GetDebugInstanceCount() const { return static_cast<uint32_t>(m_GpuData.Settings.x) * BrickResolution * BrickResolution * BrickResolution; }
 		bool IsValidSlot(uint32_t slot) const { return slot < Capacity; }
 		static glm::ivec3 GetSlotOrigin(uint32_t slot);
 

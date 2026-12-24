@@ -25,10 +25,12 @@ namespace Odysseus
 
 	static Ref<VertexArray> s_DebugCubeVA;
 	static Ref<Shader> s_DebugShader;
+	static Ref<Shader> s_RegionalDebugShader;
 	static Ref<UniformBuffer> s_DebugUBO;
 	static int s_DebugLevel = 0; // 0 = off, 1..5 = level to display
 
 	static bool s_DebugEnabled = false;
+	static bool s_RegionalDebugEnabled = false;
 
 	uint32_t PhaosGI::Resolution = 128;
 
@@ -445,6 +447,7 @@ namespace Odysseus
 		s_RegionalVoxelizeUBO = UniformBuffer::Create(sizeof(PhaosRegionalVoxelizeData), 14, BufferUsageType::DYNAMIC_DRAW);
 		s_VoxelizeUBO = UniformBuffer::Create(sizeof(PhaosVoxelizeData), 7, BufferUsageType::DYNAMIC_DRAW);
 		s_DebugShader = Shader::Create("assets/shaders/phaos_debug.glsl");
+		s_RegionalDebugShader = Shader::Create("assets/shaders/phaos_regional_debug.glsl");
 		s_DebugUBO = UniformBuffer::Create(sizeof(PhaosDebugData), 9, BufferUsageType::DYNAMIC_DRAW);
 
 		float cube[] = { -.5f,-.5f,-.5f,  .5f,-.5f,-.5f,  .5f,.5f,-.5f,  -.5f,.5f,-.5f,
@@ -563,6 +566,7 @@ namespace Odysseus
 		s_VoxelizeUBO = nullptr;
 		s_DebugCubeVA = nullptr;
 		s_DebugShader = nullptr;
+		s_RegionalDebugShader = nullptr;
 		s_DebugUBO = nullptr;
 		s_SceneResourcesInitialized = false;
 		s_HasBuiltScene = false;
@@ -1091,9 +1095,37 @@ namespace Odysseus
 		return s_DebugLevel;
 	}
 
+	void PhaosGI::SetRegionalDebug(bool enabled)
+	{
+		s_RegionalDebugEnabled = enabled;
+	}
+
+	bool PhaosGI::IsRegionalDebugEnabled()
+	{
+		return s_RegionalDebugEnabled;
+	}
+
 	void PhaosGI::DrawDebug()
 	{
-		if (!s_SceneResourcesInitialized || s_DebugLevel <= 0 || !s_DebugEnabled) return;
+		if (!s_SceneResourcesInitialized || !s_DebugEnabled) return;
+
+		if (s_RegionalDebugEnabled)
+		{
+			if (!s_RegionalAtlas.IsInitialized() || !s_RegionalDebugShader)
+				return;
+
+			const uint32_t instanceCount = s_RegionalAtlas.GetDebugInstanceCount();
+			if (instanceCount == 0)
+				return;
+
+			s_RegionalDebugShader->Bind();
+			s_RegionalAtlas.BindForDebug();
+			RenderCommand::DrawIndexedInstanced(s_DebugCubeVA, 36, instanceCount);
+			return;
+		}
+
+		if (s_DebugLevel <= 0)
+			return;
 		const PhaosLevel& level = s_Levels[s_DebugLevel - 1];
 
 		PhaosDebugData d{};
