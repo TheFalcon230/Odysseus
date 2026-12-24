@@ -494,6 +494,7 @@ namespace Odysseus
 		spec.Width = spec.Height = spec.Depth = Resolution;
 		spec.Format = ImageFormat::RGBA16F;
 		spec.Linear = true;
+		spec.Repeat = false; // Clipmap sampling wraps coordinates explicitly, then clamps filtering at the window edge.
 		Texture3DSpecification historySpec = spec;
 		historySpec.Repeat = false; // Mip filtering must clamp at clipmap window edges, not wrap across unrelated world bounds.
 		uint32_t radianceMipLevels = 1;
