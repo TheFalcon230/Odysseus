@@ -42,9 +42,10 @@ namespace Odysseus
 		m_BrickUBO = UniformBuffer::Create(sizeof(GpuBrickBuffer), 13, BufferUsageType::DYNAMIC_DRAW);
 		m_DispatchUBO = UniformBuffer::Create(sizeof(DispatchData), 12, BufferUsageType::DYNAMIC_DRAW);
 		m_RadianceMipUBO = UniformBuffer::Create(sizeof(RadianceMipData), 15, BufferUsageType::DYNAMIC_DRAW);
+		m_DebugUBO = UniformBuffer::Create(sizeof(glm::ivec4), 17, BufferUsageType::DYNAMIC_DRAW);
 		m_GpuData = GpuBrickBuffer{};
 		m_GpuData.Settings = glm::ivec4(0, BrickResolution, GridX * BrickResolution, GridY * BrickResolution);
-		if (!m_RadianceInjectShader || !m_RadianceBounceShader || !m_RadianceMipShader || !m_BrickUBO || !m_DispatchUBO || !m_RadianceMipUBO)
+		if (!m_RadianceInjectShader || !m_RadianceBounceShader || !m_RadianceMipShader || !m_BrickUBO || !m_DispatchUBO || !m_RadianceMipUBO || !m_DebugUBO)
 		{
 			Shutdown();
 			return false;
@@ -66,6 +67,7 @@ namespace Odysseus
 		m_BrickUBO = nullptr;
 		m_DispatchUBO = nullptr;
 		m_RadianceMipUBO = nullptr;
+		m_DebugUBO = nullptr;
 		m_GpuData = GpuBrickBuffer{};
 	}
 
@@ -181,9 +183,20 @@ namespace Odysseus
 
 	void PhaosRegionalAtlas::BindForDebug() const
 	{
-		if (!IsInitialized() || !m_BrickUBO) return;
+		if (!IsInitialized() || !m_BrickUBO || !m_DebugUBO) return;
 		m_BrickUBO->Bind();
+		m_DebugUBO->Bind();
 		m_Albedo->Bind(0);
+	}
+
+	void PhaosRegionalAtlas::SetDebugLOD(int lod)
+	{
+		m_DebugLOD = std::max(0, std::min(lod, 5));
+		if (m_DebugUBO)
+		{
+			const glm::ivec4 settings(m_DebugLOD, 0, 0, 0);
+			m_DebugUBO->SetData(0, sizeof(settings), &settings);
+		}
 	}
 
 	void PhaosRegionalAtlas::BindForSampling() const
