@@ -20,7 +20,7 @@ namespace Odysseus
 		virtual void Bind(uint32_t slot = 0) const override;
 		virtual void BindImage(uint32_t unit, bool read, bool write, uint32_t mipLevel = 0) const override;
 		virtual void Clear() override;
-		virtual void ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth) override;
+		virtual void ClearRegion(uint32_t x, uint32_t y, uint32_t z, uint32_t width, uint32_t height, uint32_t depth, uint32_t mipLevel = 0) override;
 		virtual void SetDataRegion(uint32_t x, uint32_t y, uint32_t z,
 			uint32_t width, uint32_t height, uint32_t depth, const void* data) override;
 		virtual void GenerateMips() override;
