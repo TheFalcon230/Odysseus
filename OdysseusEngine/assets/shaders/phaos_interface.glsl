@@ -90,10 +90,12 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
         float voxelSize = baseVoxelSize;
         bool hasVoxel = false;
 
-        // Prefer the finest clipmap that contains actual radiance. Its mip LOD
-        // is selected from the cone footprint, rather than treating clipmaps
-        // themselves as the only available filtering hierarchy.
-        for (int cascade = 0; cascade < 5; ++cascade)
+        // Use the mip hierarchy first, then advance to coarser clipmaps when
+        // the cone footprint exceeds the finest cascade's available mip range.
+        float maxClipmapMip = float(textureQueryLevels(u_PhaosRadiance[0]) - 1);
+        float desiredMip = log2(max(coneRadius / baseVoxelSize, 1.0f));
+        int preferredCascade = clamp(int(floor(max(desiredMip - maxClipmapMip, 0.0f))), 0, 4);
+        for (int cascade = preferredCascade; cascade < 5; ++cascade)
         {
             float cascadeVoxelSize = baseVoxelSize * exp2(float(cascade));
             float mip = log2(max(coneRadius / cascadeVoxelSize, 1.0f));
