@@ -94,7 +94,7 @@ vec3 TracePhaosCone(vec3 origin, vec3 direction, float baseVoxelSize)
         // the cone footprint exceeds the finest cascade's available mip range.
         float maxClipmapMip = float(textureQueryLevels(u_PhaosRadiance[0]) - 1);
         float desiredMip = log2(max(coneRadius / baseVoxelSize, 1.0f));
-        int preferredCascade = clamp(int(floor(max(desiredMip - maxClipmapMip, 0.0f))), 0, 4);
+        int preferredCascade = clamp(int(ceil(max(desiredMip - maxClipmapMip, 0.0f))), 0, 4);
         for (int cascade = preferredCascade; cascade < 5; ++cascade)
         {
             float cascadeVoxelSize = baseVoxelSize * exp2(float(cascade));
