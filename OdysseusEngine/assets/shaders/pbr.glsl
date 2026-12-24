@@ -253,27 +253,79 @@ void main()
 	ID = v_EntityID;
 }
 
-float CalculateShadowVisibility(vec3 normal, vec3 lightDirection, int cascadeIndex)
+float SampleDirectionalCascadeShadow(int cascadeIndex, vec3 normal, vec3 lightDirection)
 {
     vec4 shadowPosition = u_LightViewProjection[cascadeIndex] * vec4(Pos, 1.0f);
-    vec3 projected = shadowPosition.xyz / shadowPosition.w;
+    vec3 projected = shadowPosition.xyz / max(abs(shadowPosition.w), 0.000001f) * sign(shadowPosition.w);
     vec3 shadowCoord = projected * 0.5f + 0.5f;
     if (shadowCoord.z <= 0.0f || shadowCoord.z >= 1.0f
-        || shadowCoord.x < 0.0f || shadowCoord.x > 1.0f
-        || shadowCoord.y < 0.0f || shadowCoord.y > 1.0f)
+        || shadowCoord.x <= 0.0f || shadowCoord.x >= 1.0f
+        || shadowCoord.y <= 0.0f || shadowCoord.y >= 1.0f)
         return 1.0f;
 
+    const vec2 poissonDisk[16] = vec2[](
+        vec2(-0.94201624f, -0.39906216f), vec2(0.94558609f, -0.76890725f),
+        vec2(-0.09418410f, -0.92938870f), vec2(0.34495938f, 0.29387760f),
+        vec2(-0.91588581f, 0.45771432f), vec2(-0.81544232f, -0.87912464f),
+        vec2(-0.38277543f, 0.27676845f), vec2(0.97484398f, 0.75648379f),
+        vec2(0.44323325f, -0.97511554f), vec2(0.53742981f, -0.47373420f),
+        vec2(-0.26496911f, -0.41893023f), vec2(0.79197514f, 0.19090188f),
+        vec2(-0.24188840f, 0.99706507f), vec2(-0.81409955f, 0.91437590f),
+        vec2(0.19984126f, 0.78641367f), vec2(0.50733113f, 0.55020022f)
+    );
+
     vec4 cascadeParameters = u_CascadeParameters[cascadeIndex];
-    float worldSpaceBias = max(cascadeParameters.y * 3.0f * (1.0f - dot(normal, lightDirection)), cascadeParameters.y);
-    float bias = worldSpaceBias * cascadeParameters.x;
+    float normalLight = clamp(dot(normal, lightDirection), 0.0f, 1.0f);
+    float worldBias = cascadeParameters.y * mix(3.5f, 1.25f, normalLight);
+    float depthBias = worldBias * cascadeParameters.x;
     vec2 texelSize = 1.0f / vec2(textureSize(u_ShadowMap, 0).xy);
+    float rotation = fract(sin(dot(Pos.xz, vec2(12.9898f, 78.233f))) * 43758.5453f) * 6.2831853f;
+    mat2 rotationMatrix = mat2(cos(rotation), -sin(rotation), sin(rotation), cos(rotation));
+
     float visibility = 0.0f;
-    for (int x = -1; x <= 1; ++x)
+    for (int sampleIndex = 0; sampleIndex < 16; ++sampleIndex)
     {
-        for (int y = -1; y <= 1; ++y)
-            visibility += texture(u_ShadowMap, vec4(shadowCoord.xy + vec2(x, y) * texelSize, float(cascadeIndex), shadowCoord.z - bias));
+        vec2 offset = rotationMatrix * poissonDisk[sampleIndex] * 2.0f;
+        visibility += texture(u_ShadowMap, vec4(shadowCoord.xy + offset * texelSize,
+            float(cascadeIndex), shadowCoord.z - depthBias));
     }
-    return visibility / 9.0f;
+    return visibility * (1.0f / 16.0f);
+}
+
+float CalculateShadowVisibility(vec3 normal, vec3 lightDirection, int cascadeIndex)
+{
+    float visibility = SampleDirectionalCascadeShadow(cascadeIndex, normal, lightDirection);
+
+    // Blend over a narrow overlap shared by adjacent cascades to hide split seams.
+    if (cascadeIndex > 0)
+    {
+        float split = u_CascadeSplits[cascadeIndex - 1];
+        float previousSplit = cascadeIndex > 1 ? u_CascadeSplits[cascadeIndex - 2] : 0.1f;
+        float currentSplit = u_CascadeSplits[cascadeIndex];
+        float blendWidth = 0.05f * min(split - previousSplit, currentSplit - split);
+        if (v_CameraDepth < split + blendWidth)
+        {
+            float blend = smoothstep(split - blendWidth, split + blendWidth, v_CameraDepth);
+            float previousVisibility = SampleDirectionalCascadeShadow(cascadeIndex - 1, normal, lightDirection);
+            visibility = mix(previousVisibility, visibility, blend);
+            return visibility;
+        }
+    }
+
+    if (cascadeIndex < 3)
+    {
+        float split = u_CascadeSplits[cascadeIndex];
+        float previousSplit = cascadeIndex > 0 ? u_CascadeSplits[cascadeIndex - 1] : 0.1f;
+        float nextSplit = cascadeIndex < 2 ? u_CascadeSplits[cascadeIndex + 1] : split + (split - previousSplit);
+        float blendWidth = 0.05f * min(split - previousSplit, nextSplit - split);
+        if (v_CameraDepth > split - blendWidth)
+        {
+            float blend = smoothstep(split - blendWidth, split + blendWidth, v_CameraDepth);
+            float nextVisibility = SampleDirectionalCascadeShadow(cascadeIndex + 1, normal, lightDirection);
+            visibility = mix(visibility, nextVisibility, blend);
+        }
+    }
+    return visibility;
 }
 
 float CalculatePointShadowVisibility(vec3 worldPosition, vec3 normal, vec3 lightPosition, int lightIndex)

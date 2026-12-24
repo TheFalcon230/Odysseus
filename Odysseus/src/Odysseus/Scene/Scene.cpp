@@ -211,7 +211,7 @@ namespace Odysseus
 		const float frustumMaxX = snappedLightX + projectionRadius;
 		const float frustumMinY = snappedLightY - projectionRadius;
 		const float frustumMaxY = snappedLightY + projectionRadius;
-		auto includeCasterDepth = [&](const glm::mat4& model, const glm::vec3& localMin, const glm::vec3& localMax)
+		auto includeCasterDepth = [&](const glm::mat4& model, const glm::vec3& localMin, const glm::vec3& localMax) -> bool
 		{
 			float casterMinX = std::numeric_limits<float>::max();
 			float casterMaxX = std::numeric_limits<float>::lowest();
@@ -242,7 +242,7 @@ namespace Odysseus
 
 			if (casterMaxX < frustumMinX || casterMinX > frustumMaxX
 				|| casterMaxY < frustumMinY || casterMinY > frustumMaxY)
-				return;
+				return false;
 
 			for (const glm::vec3& worldCorner : worldCorners)
 			{
@@ -250,7 +250,13 @@ namespace Odysseus
 				minZ = std::min(minZ, viewZ);
 				maxZ = std::max(maxZ, viewZ);
 			}
+			return true;
 		};
+
+		std::vector<entt::entity> visibleMeshEntities;
+		std::vector<entt::entity> visibleSpriteEntities;
+		visibleMeshEntities.reserve(meshes.size_hint());
+		visibleSpriteEntities.reserve(sprites.size_hint());
 
 		for (auto entity : meshes)
 		{
@@ -258,14 +264,16 @@ namespace Odysseus
 			if (meshRenderer.Mesh)
 			{
 				const Asset::LocalBounds& bounds = meshRenderer.Mesh->GetLocalBounds();
-				includeCasterDepth(transform.Transform(), bounds.Min, bounds.Max);
+				if (includeCasterDepth(transform.Transform(), bounds.Min, bounds.Max))
+					visibleMeshEntities.emplace_back(entity);
 			}
 		}
 		for (auto entity : sprites)
 		{
 			const auto [transform, sprite] = sprites.get<TransformComponent, SpriteRendererComponent>(entity);
 			(void)sprite;
-			includeCasterDepth(transform.Transform(), glm::vec3(-0.5f, -0.5f, 0.0f), glm::vec3(0.5f, 0.5f, 0.0f));
+			if (includeCasterDepth(transform.Transform(), glm::vec3(-0.5f, -0.5f, 0.0f), glm::vec3(0.5f, 0.5f, 0.0f)))
+				visibleSpriteEntities.emplace_back(entity);
 		}
 		constexpr float zMargin = 1.0f;
 		const float zRange = std::max(maxZ - minZ, 0.001f);
@@ -280,13 +288,13 @@ namespace Odysseus
 		const glm::mat4 lightViewProjection = lightProjection * lightView;
 
 		Renderer2D::BeginShadowPass(lightViewProjection, 0, farPlane - nearPlane, shadowMapResolution, worldUnitsPerTexel, cascadeIndex, cascadeFarDistance);
-		for (auto entity : sprites)
+		for (auto entity : visibleSpriteEntities)
 		{
 			const auto [transform, sprite] = sprites.get<TransformComponent, SpriteRendererComponent>(entity);
 			(void)sprite;
 			Renderer2D::DrawSpriteShadow(transform.Transform());
 		}
-		for (auto entity : meshes)
+		for (auto entity : visibleMeshEntities)
 		{
 			const auto [transform, meshRenderer] = meshes.get<TransformComponent, MeshRendererComponent>(entity);
 			Renderer2D::DrawMeshShadow(transform.Transform(), meshRenderer, static_cast<int>(entity));
@@ -297,7 +305,24 @@ namespace Odysseus
 		float cascadeNearDistance = cameraNearDistance;
 		for (int cascade = 0; cascade < cascadeCount; ++cascade)
 		{
-			renderCascade(cascade, cascadeNearDistance, cascadeFarDistances[cascade]);
+			const float cascadeInterval = cascadeFarDistances[cascade] - cascadeNearDistance;
+			const float previousInterval = cascade == 0
+				? cascadeInterval
+				: cascadeNearDistance - (cascade == 1 ? cameraNearDistance : cascadeFarDistances[cascade - 2]);
+			const float nextInterval = cascade + 1 < cascadeCount
+				? cascadeFarDistances[cascade + 1] - cascadeFarDistances[cascade]
+				: cascadeInterval;
+
+			// Render a small shared depth range so the shader can cross-fade
+			// between cascades instead of exposing a hard split boundary.
+			const float nearOverlap = cascade > 0
+				? std::min(previousInterval, cascadeInterval) * 0.05f : 0.0f;
+			const float farOverlap = cascade + 1 < cascadeCount
+				? std::min(cascadeInterval, nextInterval) * 0.05f : 0.0f;
+			const float expandedNear = std::max(cameraNearDistance, cascadeNearDistance - nearOverlap);
+			const float expandedFar = std::min(effectiveFarDistance, cascadeFarDistances[cascade] + farOverlap);
+
+			renderCascade(cascade, expandedNear, expandedFar);
 			cascadeNearDistance = cascadeFarDistances[cascade];
 		}
 	}
