@@ -480,7 +480,7 @@ namespace Odysseus
 		s_Data.m_ShadowCameraBuffer = UniformBuffer::Create(sizeof(glm::mat4), 4, BufferUsageType::DYNAMIC_DRAW);
 		s_Data.m_ShadowModelBuffer = UniformBuffer::Create(sizeof(glm::mat4), 5, BufferUsageType::DYNAMIC_DRAW);
 		s_Data.m_SSGIDataBuffer = UniformBuffer::Create(sizeof(Renderer2DData::SSGIBufferData), 6, BufferUsageType::DYNAMIC_DRAW);
-		s_Data.m_SkyAtmosphereBuffer = UniformBuffer::Create(sizeof(Renderer2DData::SkyAtmosphereBufferData), 7, BufferUsageType::DYNAMIC_DRAW);
+		s_Data.m_SkyAtmosphereBuffer = UniformBuffer::Create(sizeof(Renderer2DData::SkyAtmosphereBufferData), 20, BufferUsageType::DYNAMIC_DRAW);
 	}
 
 	void Renderer2D::Shutdown()
