@@ -144,3 +144,12 @@ A dirty object's old and new bounds are cleared. Since a cleared voxel may also 
 Phaos builds an alpha-aware radiance mip hierarchy for both clipmap and regional representations. Clipmap mip footprints are aligned to the toroidal window origin; their mip reduction averages radiance over occupied samples while preserving average coverage in alpha. The regional atlas builds each brick's mip levels independently, so filtering never downsamples across atlas-slot boundaries. Cone tracing selects mip levels from the cone footprint and clamps regional sampling footprints inside each brick.
 
 Voxelization remains compute-driven and portable across OpenGL implementations. Each triangle tests candidate voxel AABBs with the full triangle-box separating-axis theorem (box axes, triangle normal, and edge-cross axes). This conservative coverage test is used by both clipmap and regional voxelization. Material attributes are interpolated separately after coverage is established.
+
+## Voxel debug visualization
+
+The editor voxel debugger supports two views:
+
+- **Clipmap view**: displays one selected near-field clipmap level for close inspection.
+- **Regional view**: displays occupied albedo voxels from every currently resident regional atlas brick in world space. Brick world origins, voxel sizes, and atlas offsets are read from the same GPU brick table used by Phaos sampling, so bricks are visualized at their actual world scale rather than as a small atlas sample.
+
+The regional view is intentionally a debug-only, potentially expensive draw. Its coverage is limited to resident bricks; it does not imply that the entire world has been voxelized or streamed.
