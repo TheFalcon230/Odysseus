@@ -12,7 +12,7 @@ namespace Odysseus
 	public:
 		static constexpr uint32_t LevelCount = 5;
 		static uint32_t Resolution;
-		static constexpr float BaseVoxelSize = .2f; // 20 cm, doubled at each level
+		static constexpr float BaseVoxelSize = 2.0f; // 20 cm, doubled at each level
 
 		static void Init(); // Compatibility: initializes both resource groups.
 		static void Shutdown();

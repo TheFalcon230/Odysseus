@@ -25,7 +25,7 @@ namespace Odysseus
 	struct ODYSSEUS_API PhaosBrickLayout
 	{
 		static constexpr uint32_t BrickResolution = 32;
-		static constexpr double BaseVoxelSizeMeters = 1.0;
+		static constexpr double BaseVoxelSizeMeters = 2.0f;
 		static double VoxelSizeMeters(uint8_t lod)
 		{ return BaseVoxelSizeMeters * static_cast<double>(uint64_t(1) << (lod > 30 ? 30 : lod)); }
 		static double BrickSizeMeters(uint8_t lod)
