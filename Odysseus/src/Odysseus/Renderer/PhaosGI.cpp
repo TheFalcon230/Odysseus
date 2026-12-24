@@ -936,20 +936,22 @@ namespace Odysseus
         // samples, while alpha retains average coverage to avoid darkening sparse
         // geometry and over-inflating opacity at coarse levels.
         const uint32_t mipCount = level.RadianceHistoryVolume->GetSpecification().MipLevels;
-        for (uint32_t mip = 1; mip < mipCount; ++mip)
+        if (s_RadianceMipShader && s_RadianceMipUBO)
         {
-            const uint32_t sourceResolution = Resolution >> (mip - 1u);
-            const uint32_t destinationResolution = Resolution >> mip;
-            PhaosRadianceMipData mipData{};
-            mipData.Settings = glm::ivec4(int(sourceResolution), int(destinationResolution), int(mip - 1u), 0);
-            s_RadianceMipUBO->SetData(0, sizeof(mipData), &mipData);
-            s_RadianceMipUBO->Bind();
-            s_RadianceMipShader->Bind();
-            level.RadianceHistoryVolume->Bind(0);
-            level.RadianceHistoryVolume->BindImage(0, false, true, mip);
-            RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
-                (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
-            RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+            for (uint32_t mip = 1; mip < mipCount; ++mip)
+            {
+                const uint32_t destinationResolution = Resolution >> mip;
+                PhaosRadianceMipData mipData{};
+                mipData.Settings = glm::ivec4(int(Resolution >> (mip - 1u)), int(destinationResolution), int(mip - 1u), 0);
+                s_RadianceMipUBO->SetData(0, sizeof(mipData), &mipData);
+                s_RadianceMipUBO->Bind();
+                s_RadianceMipShader->Bind();
+                level.RadianceHistoryVolume->Bind(0);
+                level.RadianceHistoryVolume->BindImage(0, false, true, mip);
+                RenderCommand::DispatchCompute((destinationResolution + 3u) / 4u,
+                    (destinationResolution + 3u) / 4u, (destinationResolution + 3u) / 4u);
+                RenderCommand::InsertBarrier(RendererAPI::BarrierBits::Barrier_ShaderImageAccess | RendererAPI::BarrierBits::Barrier_TextureFetch);
+            }
         }
         level.FinalRadianceVolume = level.RadianceHistoryVolume;
         level.DirectionalVolume = directionalSource;
