@@ -187,7 +187,10 @@ namespace Odysseus
 		glViewport(0, 0, resolution, resolution);
 		RenderCommand::SetDepthTest(true);
 		RenderCommand::SetDepthWrite(true);
-		RenderCommand::SetPolygonOffset(polygonOffset, 1.1f, 4.0f);
+		if (polygonOffset)
+			RenderCommand::SetPolygonOffset(true, 1.1f, 4.0f);
+		else
+			RenderCommand::SetPolygonOffset(false);
 		glClear(GL_DEPTH_BUFFER_BIT);
 	}
 
