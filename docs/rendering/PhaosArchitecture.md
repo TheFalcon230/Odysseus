@@ -152,4 +152,4 @@ The editor voxel debugger supports two views:
 - **Clipmap view**: displays one selected near-field clipmap level for close inspection.
 - **Regional view**: displays occupied albedo voxels from every currently resident regional atlas brick in world space. Brick world origins, voxel sizes, and atlas offsets are read from the same GPU brick table used by Phaos sampling, so bricks are visualized at their actual world scale rather than as a small atlas sample.
 
-The regional view is intentionally a debug-only, potentially expensive draw. Its coverage is limited to resident bricks; it does not imply that the entire world has been voxelized or streamed.
+The regional view draws individual occupied voxel cubes using stored albedo. A regional LOD selector displays one LOD at a time, preventing coarse and fine brick representations from overlapping in the debug view. The view is intentionally debug-only and potentially expensive. Its coverage is limited to resident bricks; it does not imply that the entire world has been voxelized or streamed.
