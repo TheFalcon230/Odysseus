@@ -426,7 +426,7 @@ namespace Odysseus
 					ImGui::Checkbox("Enable SSGI", &bIsSSGIEnabled);
 					if(ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable screen-space global illumination");
-					ImGui::TextDisabled("Tracing resolution: 1/16 (temporal + edge-aware reconstruction)");
+					ImGui::TextDisabled("Tracing resolution: 1/8 (multi-ray + temporal + edge-aware reconstruction)");
 
 					bIsPhaosEnabled = Phaos::IsDebugEnabled();
 					if(ImGui::Checkbox("Enable Phaos", &bIsPhaosEnabled))
@@ -438,9 +438,9 @@ namespace Odysseus
 					{
 						if (ImGui::CollapsingHeader("SSGI Parameters", ImGuiTreeNodeFlags_DefaultOpen))
 						{
-							ImGui::Checkbox("Debug SSGI Rays", &bIsSSGIDebugView);
+							ImGui::Checkbox("Raw SSGI (before denoising)", &bIsSSGIDebugView);
 							if (ImGui::IsItemHovered())
-								ImGui::SetTooltip("Enable SSGI debug visualization");
+								ImGui::SetTooltip("Display the 1/8-resolution raw radiance estimate before temporal accumulation and denoising.");
 
 							float collumWidth = 900.f;
 							ssgiSettings.Intensity = DrawFloatControl("Intensity", ssgiSettings.Intensity, 4.0f, 0.0f, 16.0f, collumWidth);
