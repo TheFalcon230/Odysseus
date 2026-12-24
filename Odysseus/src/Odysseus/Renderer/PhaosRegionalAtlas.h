@@ -28,6 +28,7 @@ namespace Odysseus
 		void RemoveBrick(uint32_t slot);
 		void InjectDirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
 		void PropagateIndirectLighting(uint32_t slot, const glm::vec3& worldOrigin, float voxelSize);
+		void GenerateRadianceMips(uint32_t slot);
 		void BindForSampling() const;
 		bool IsValidSlot(uint32_t slot) const { return slot < Capacity; }
 		static glm::ivec3 GetSlotOrigin(uint32_t slot);
@@ -46,8 +47,11 @@ namespace Odysseus
 		Ref<Texture3D> m_Directional;
 		Ref<Shader> m_RadianceInjectShader;
 		Ref<Shader> m_RadianceBounceShader;
+		Ref<Shader> m_RadianceMipShader;
 		Ref<UniformBuffer> m_BrickUBO;
 		Ref<UniformBuffer> m_DispatchUBO;
+		Ref<UniformBuffer> m_RadianceMipUBO;
+		struct RadianceMipData { glm::ivec4 SourceOrigin{0}; glm::ivec4 DestinationOrigin{0}; glm::ivec4 Settings{0}; };
 		struct DispatchData { glm::ivec4 AtlasOrigin{0}; glm::vec4 BrickOriginSize{0.0f}; glm::ivec4 BrickSettings{int(BrickResolution), 0, 0, 0}; };
 		struct GpuBrickEntry { glm::vec4 OriginAndVoxelSize{0.0f}; glm::ivec4 AtlasOriginAndLOD{0}; };
 		struct GpuBrickBuffer { glm::ivec4 Settings{0}; GpuBrickEntry Bricks[Capacity]; };
