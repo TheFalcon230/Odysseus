@@ -90,6 +90,7 @@ namespace Odysseus
 		bool bIsCameraDebugEnabled = false;
 		bool bIsSSGIEnabled = false;
 		bool bIsSSGIDebugView = false;
+		int antiAliasingMode = 0; // 0 = Off, 1 = FXAA, 2 = TAA
 		bool bIsPhaosDebugEnabled = false;
 		bool bIsPhaosEnabled = false;
 		Renderer2D::SSGISettings ssgiSettings;
