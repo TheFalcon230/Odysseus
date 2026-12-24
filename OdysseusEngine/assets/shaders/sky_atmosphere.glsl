@@ -17,7 +17,7 @@ layout(location = 0) in vec2 v_UV;
 layout(location = 0) out vec4 FragColor;
 layout(location = 1) out int ID;
 
-layout(std140, binding = 7) uniform SkyAtmosphereBuffer
+layout(std140, binding = 20) uniform SkyAtmosphereBuffer
 {
 	mat4 u_SkyInverseViewProjection;
 	vec4 u_SkyCameraPosition;
