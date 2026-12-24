@@ -74,7 +74,7 @@ namespace Odysseus
 		Ref<Texture2D> defaultAlbedoTexture, defaultNormalTexture, defaultORMTexture;
 
 		Ref<UniformBuffer> m_CameraBuffer, m_LightBuffer, m_MaterialBuffer, m_ModelBuffer;
-		Ref<UniformBuffer> m_ShadowCameraBuffer, m_ShadowModelBuffer, m_ShadowDataBuffer, m_SSGIDataBuffer, m_SkyAtmosphereBuffer;
+		Ref<UniformBuffer> m_ShadowCameraBuffer, m_ShadowModelBuffer, m_ShadowDataBuffer, m_SSGIDataBuffer, m_SkyAtmosphereBuffer, m_AADataBuffer;
 
 		uint32_t SpriteIndexCount = 0;
 		QuadVertex* SpriteVertexBufferBase = nullptr;
@@ -116,6 +116,13 @@ namespace Odysseus
 			glm::vec4 Parameters = glm::vec4(0.0f);
 			glm::vec4 SurfaceParameters = glm::vec4(0.0f);
 			glm::vec4 BounceParameters = glm::vec4(0.0f);
+		};
+
+		struct AntiAliasingBufferData
+		{
+			glm::vec4 Settings = glm::vec4(0.0f);
+			glm::mat4 InverseViewProjection = glm::mat4(1.0f);
+			glm::mat4 PreviousViewProjection = glm::mat4(1.0f);
 		};
 
 		struct SkyAtmosphereBufferData
@@ -534,6 +541,7 @@ namespace Odysseus
 		s_Data.m_ShadowModelBuffer = UniformBuffer::Create(sizeof(glm::mat4), 5, BufferUsageType::DYNAMIC_DRAW);
 		s_Data.m_SSGIDataBuffer = UniformBuffer::Create(sizeof(Renderer2DData::SSGIBufferData), 6, BufferUsageType::DYNAMIC_DRAW);
 		s_Data.m_SkyAtmosphereBuffer = UniformBuffer::Create(sizeof(Renderer2DData::SkyAtmosphereBufferData), 20, BufferUsageType::DYNAMIC_DRAW);
+		s_Data.m_AADataBuffer = UniformBuffer::Create(sizeof(Renderer2DData::AntiAliasingBufferData), 7, BufferUsageType::DYNAMIC_DRAW);
 	}
 
 	void Renderer2D::Shutdown()
@@ -793,11 +801,12 @@ namespace Odysseus
 		s_Data.AntiAliasingShader->SetInt("u_SceneColor", 0);
 		s_Data.AntiAliasingShader->SetInt("u_SceneDepth", 1);
 		s_Data.AntiAliasingShader->SetInt("u_HistoryColor", 2);
-		s_Data.AntiAliasingShader->SetInt("u_Mode", mode);
-		s_Data.AntiAliasingShader->SetInt("u_HistoryValid", mode == 2 && s_AAHistoryValid ? 1 : 0);
-		s_Data.AntiAliasingShader->SetFloat2("u_TexelSize", glm::vec2(1.0f / spec.Width, 1.0f / spec.Height));
-		s_Data.AntiAliasingShader->SetMat4("u_InverseViewProjection", glm::inverse(viewProjection));
-		s_Data.AntiAliasingShader->SetMat4("u_PreviousViewProjection", s_AAHistoryValid ? s_PreviousAAViewProjection : viewProjection);
+		Renderer2DData::AntiAliasingBufferData aaData{};
+		aaData.Settings = glm::vec4(static_cast<float>(mode), mode == 2 && s_AAHistoryValid ? 1.0f : 0.0f,
+			1.0f / static_cast<float>(spec.Width), 1.0f / static_cast<float>(spec.Height));
+		aaData.InverseViewProjection = glm::inverse(viewProjection);
+		aaData.PreviousViewProjection = s_AAHistoryValid ? s_PreviousAAViewProjection : viewProjection;
+		s_Data.m_AADataBuffer->SetData(0, sizeof(aaData), &aaData);
 
 		RenderCommand::SetBlend(false);
 		RenderCommand::SetDepthTest(false);
