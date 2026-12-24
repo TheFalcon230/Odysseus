@@ -62,10 +62,21 @@ vec3 BuildHemisphereDirection(vec3 normal, float angle, float height)
 	return normalize(tangent * cos(angle) * radius + bitangent * sin(angle) * radius + normal * height);
 }
 
-// Stable low-cost per-pixel noise used to vary ray rotation and elevation.
-float Hash(vec2 value)
+// Interleaved-gradient noise decorrelates neighbouring low-resolution trace pixels.
+float InterleavedGradientNoise(vec2 pixel)
 {
-	return fract(sin(dot(value, vec2(12.9898f, 78.233f))) * 43758.5453f);
+	return fract(52.9829189f * fract(dot(pixel, vec2(0.06711056f, 0.00583715f))));
+}
+
+float SampleSequence(vec2 pixel, float sampleIndex)
+{
+	return fract(InterleavedGradientNoise(pixel) + sampleIndex * 0.61803398875f);
+}
+
+vec3 ClampRadiance(vec3 radiance)
+{
+	float luminance = dot(radiance, vec3(0.2126f, 0.7152f, 0.0722f));
+	return luminance > 8.0f ? radiance * (8.0f / luminance) : radiance;
 }
 
 // Reconstruct the surface normal at a sampled screen-space position.
@@ -186,7 +197,9 @@ void main()
 				neighborhoodMax = max(neighborhoodMax, sampleGI);
 			}
 		vec3 clampedHistory = clamp(history.rgb, neighborhoodMin, neighborhoodMax);
-		FragColor = vec4(mix(currentGI, clampedHistory, 0.65f), currentDepth);
+		float relativeChange = length(currentGI - clampedHistory) / max(length(currentGI), 0.05f);
+		float historyWeight = mix(0.88f, 0.20f, smoothstep(0.08f, 0.60f, relativeChange));
+		FragColor = vec4(mix(currentGI, clampedHistory, historyWeight), currentDepth);
 		return;
 	}
 
@@ -213,8 +226,8 @@ void main()
 					float samplePixelWorldSize;
 					if (!ReconstructSurface(sampleUV, samplePosition, sampleNormal, samplePixelWorldSize))
 						continue;
-					float depthWeight = exp(-abs(dot(samplePosition - centerPosition, centerNormal)) / max(centerPixelWorldSize * 8.0f, 0.002f));
-					float normalWeight = pow(max(dot(centerNormal, sampleNormal), 0.0f), 12.0f);
+					float depthWeight = exp(-abs(dot(samplePosition - centerPosition, centerNormal)) / max(centerPixelWorldSize * 4.0f, 0.001f));
+					float normalWeight = pow(max(dot(centerNormal, sampleNormal), 0.0f), 20.0f);
 					float spatialWeight = (x == 0 ? 2.0f : 1.0f) * (y == 0 ? 2.0f : 1.0f);
 					float weight = depthWeight * normalWeight * spatialWeight;
 					gi += texture(u_GIInput, sampleUV).rgb * weight;
@@ -266,9 +279,9 @@ void main()
 					continue;
 
 				float spatialWeight = kernel[x + 2] * kernel[y + 2];
-				float depthScale = max(centerPixelWorldSize * float(filterStep) * 2.0f, 0.0001f);
+				float depthScale = max(centerPixelWorldSize * float(filterStep) * 1.25f, 0.0001f);
 				float depthWeight = exp(-abs(dot(samplePosition - centerPosition, centerNormal)) / depthScale);
-				float normalWeight = pow(max(dot(centerNormal, sampleNormal), 0.0f), 16.0f);
+				float normalWeight = pow(max(dot(centerNormal, sampleNormal), 0.0f), 24.0f);
 				float weight = spatialWeight * depthWeight * normalWeight;
 				filteredGI += texture(u_GIInput, sampleUV).rgb * weight;
 				totalWeight += weight;
@@ -283,7 +296,7 @@ void main()
 	float depth = texture(u_SceneDepth, v_TexCoord).r;
 	if (depth >= 0.999999f)
 	{
-		FragColor = u_SSGISettings.x > 0.5f ? sceneColor : vec4(0.0f);
+		FragColor = u_SSGISettings.x > 0.5f ? vec4(0.0f, 0.0f, 0.0f, 1.0f) : vec4(0.0f);
 		return;
 	}
 
@@ -291,11 +304,11 @@ void main()
 	float pixelWorldSize;
 	if (!ReconstructSurface(v_TexCoord, worldPosition, normal, pixelWorldSize))
 	{
-		FragColor = u_SSGISettings.x > 0.5f ? sceneColor : vec4(0.0f);
+		FragColor = u_SSGISettings.x > 0.5f ? vec4(0.0f, 0.0f, 0.0f, 1.0f) : vec4(0.0f);
 		return;
 	}
 
-	float rotation = Hash(gl_FragCoord.xy) * 6.2831853f;
+	float rotation = InterleavedGradientNoise(gl_FragCoord.xy) * 6.2831853f;
 	vec3 indirectRadiance = vec3(0.0f);
 	float hitCount = 0.0f;
 	int rayCount = clamp(int(u_SSGISettings.y + 0.5f), 1, 32);
@@ -307,8 +320,10 @@ void main()
 
 	for (int ray = 0; ray < rayCount; ++ray)
 	{
-		float angle = rotation + 6.2831853f * (float(ray) + 0.5f) / float(rayCount);
-		float height = 0.35f + 0.6f * Hash(gl_FragCoord.xy + vec2(ray, 17.0f));
+		float rayJitter = SampleSequence(gl_FragCoord.xy, float(ray) + 1.0f);
+		float angle = rotation + 6.2831853f * (float(ray) + rayJitter) / float(rayCount);
+		float heightSample = SampleSequence(gl_FragCoord.xy + vec2(19.19f, 7.17f), float(ray) + 1.0f);
+		float height = sqrt(max(1.0f - heightSample, 0.0001f));
 		vec3 direction = BuildHemisphereDirection(normal, angle, height);
 		for (int step = 1; step <= stepCount; ++step)
 		{
@@ -366,22 +381,17 @@ void main()
 					? texelFetch(u_GIInput, clamp(ivec2(sampleUV * vec2(textureSize(u_GIInput, 0))),
 						ivec2(0), textureSize(u_GIInput, 0) - 1), 0).rgb
 					: pow(max(texelFetch(u_SceneColor, radiancePixel, 0).rgb, vec3(0.0f)), vec3(2.2f));
+				radiance = ClampRadiance(radiance);
 				float distanceAttenuation = 1.0f / max(sqrt(hitDistanceSquared), 1.0f);
 				float rangeFade = 1.0f - distanceAlongRay / rayLength;
-				indirectRadiance += radiance * receiverCosine * hitCosine * distanceAttenuation * rangeFade;
+				vec3 rayContribution = radiance * receiverCosine * hitCosine * distanceAttenuation * rangeFade;
+				indirectRadiance += ClampRadiance(rayContribution);
 				hitCount += 1.0f;
 				break;
 			}
 		}
 	}
 
-	if (u_SSGISettings.x > 0.5f)
-	{
-		float hitRatio = hitCount / float(rayCount);
-		vec3 hitColor = vec3(hitRatio, 0.0f, 1.0f - hitRatio);
-		FragColor = vec4(mix(sceneColor.rgb, hitColor, 0.6f), sceneColor.a);
-		return;
-	}
-
-	FragColor = vec4(hitCount > 0.0f ? indirectRadiance / hitCount : vec3(0.0f), 1.0f);
+	// Raw debug mode bypasses filtering/history and exposes the radiance estimate.
+	FragColor = vec4(hitCount > 0.0f ? ClampRadiance(indirectRadiance / hitCount) : vec3(0.0f), 1.0f);
 }
