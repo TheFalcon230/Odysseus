@@ -15,6 +15,7 @@
 #include <glm/gtx/quaternion.hpp>
 #include <glad/glad.h>
 #include <cstring>
+#include <algorithm>
 
 namespace Odysseus
 {
