@@ -64,7 +64,7 @@ namespace Odysseus
 		Ref<VertexArray> quadVertexArray;
 		Ref<VertexBuffer> vertexBuffer;
 		Ref<Shader> unlitShader;
-		Ref<Shader> PBRShader, ShadowShader, SSGIShader;
+		Ref<Shader> PBRShader, ShadowShader, SSGIShader, SkyAtmosphereShader;
 		Ref<Framebuffer> ShadowFramebuffer, SSGISourceFramebuffer, SSGIOutputFramebuffer;
 		Ref<Framebuffer> SSGIRawFramebuffer, SSGIFilterFramebufferA, SSGIFilterFramebufferB;
 		Ref<Framebuffer> SSGIFirstBounceFramebuffer, SSGIHistoryFramebuffer;
@@ -73,7 +73,7 @@ namespace Odysseus
 		Ref<Texture2D> defaultAlbedoTexture, defaultNormalTexture, defaultORMTexture;
 
 		Ref<UniformBuffer> m_CameraBuffer, m_LightBuffer, m_MaterialBuffer, m_ModelBuffer;
-		Ref<UniformBuffer> m_ShadowCameraBuffer, m_ShadowModelBuffer, m_ShadowDataBuffer, m_SSGIDataBuffer;
+		Ref<UniformBuffer> m_ShadowCameraBuffer, m_ShadowModelBuffer, m_ShadowDataBuffer, m_SSGIDataBuffer, m_SkyAtmosphereBuffer;
 
 		uint32_t SpriteIndexCount = 0;
 		QuadVertex* SpriteVertexBufferBase = nullptr;
@@ -115,6 +115,17 @@ namespace Odysseus
 			glm::vec4 Parameters = glm::vec4(0.0f);
 			glm::vec4 SurfaceParameters = glm::vec4(0.0f);
 			glm::vec4 BounceParameters = glm::vec4(0.0f);
+		};
+
+		struct SkyAtmosphereBufferData
+		{
+			glm::mat4 InverseViewProjection = glm::mat4(1.0f);
+			glm::vec4 CameraPosition = glm::vec4(0.0f);
+			glm::vec4 ZenithColor = glm::vec4(0.12f, 0.28f, 0.55f, 1.0f);
+			glm::vec4 HorizonColor = glm::vec4(0.72f, 0.82f, 0.96f, 1.0f);
+			glm::vec4 GroundColor = glm::vec4(0.16f, 0.15f, 0.14f, 1.0f);
+			glm::vec4 SunDirectionAndIntensity = glm::vec4(0.0f, 0.8f, 0.2f, 8.0f);
+			glm::vec4 Parameters = glm::vec4(0.35f, 0.9995f, 1.5f, 0.0f);
 		};
 
 		struct LightBufferData
@@ -392,6 +403,7 @@ namespace Odysseus
 		s_Data.PBRShader = Shader::Create("assets/shaders/pbr.glsl");
 		s_Data.ShadowShader = Shader::Create("assets/shaders/shadow.glsl");
 		s_Data.SSGIShader = Shader::Create("assets/shaders/ssgi.glsl");
+		s_Data.SkyAtmosphereShader = Shader::Create("assets/shaders/sky_atmosphere.glsl");
 		s_Data.SSGIVertexArray = VertexArray::Create();
 		float ssgiVertices[] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
 		s_Data.SSGIVertexBuffer = VertexBuffer::Create(ssgiVertices, sizeof(ssgiVertices));
@@ -468,6 +480,7 @@ namespace Odysseus
 		s_Data.m_ShadowCameraBuffer = UniformBuffer::Create(sizeof(glm::mat4), 4, BufferUsageType::DYNAMIC_DRAW);
 		s_Data.m_ShadowModelBuffer = UniformBuffer::Create(sizeof(glm::mat4), 5, BufferUsageType::DYNAMIC_DRAW);
 		s_Data.m_SSGIDataBuffer = UniformBuffer::Create(sizeof(Renderer2DData::SSGIBufferData), 6, BufferUsageType::DYNAMIC_DRAW);
+		s_Data.m_SkyAtmosphereBuffer = UniformBuffer::Create(sizeof(Renderer2DData::SkyAtmosphereBufferData), 7, BufferUsageType::DYNAMIC_DRAW);
 	}
 
 	void Renderer2D::Shutdown()
@@ -534,6 +547,26 @@ namespace Odysseus
 
 
 		StartBatch();
+	}
+
+	void Renderer2D::DrawSkyAtmosphere(const glm::vec3& sunDirection)
+	{
+		Flush();
+
+		Renderer2DData::SkyAtmosphereBufferData skyData{};
+		skyData.InverseViewProjection = glm::inverse(s_Data.cameraData.ViewProjection);
+		skyData.CameraPosition = s_Data.cameraData.CameraPosition;
+		skyData.SunDirectionAndIntensity = glm::vec4(glm::normalize(sunDirection), 8.0f);
+		s_Data.m_SkyAtmosphereBuffer->SetData(0, sizeof(skyData), &skyData);
+
+		s_Data.SkyAtmosphereShader->Bind();
+		RenderCommand::SetBlend(false);
+		RenderCommand::SetDepthTest(false);
+		RenderCommand::SetDepthWrite(false);
+		RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
+		RenderCommand::SetDepthWrite(true);
+		RenderCommand::SetDepthTest(true);
+		s_Data.PBRShader->Bind();
 	}
 
 	void Renderer2D::EndScene()
