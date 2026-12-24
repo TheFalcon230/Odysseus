@@ -54,7 +54,7 @@ namespace Odysseus
 		struct SSGISettings
 		{
 			float Intensity = 4.0f;
-			int RayCount = 8;
+			int RayCount = 12;
 			int StepCount = 16;
 			float MinRayLength = 4.0f;
 			float MaxRayLength = 40.0f;
