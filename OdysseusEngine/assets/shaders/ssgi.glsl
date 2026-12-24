@@ -7,27 +7,6 @@ layout(location = 0) out vec2 v_TexCoord;
 
 // Reject candidate radiance samples that lie on a depth silhouette. A single
 // low-resolution GI sample can otherwise mix a bright surface through a thin opening.
-bool IsDepthDiscontinuityAtUV(vec2 uv, vec3 centerPosition, float pixelWorldSize, float thickness)
-{
-	vec2 texel = 1.0f / vec2(textureSize(u_SceneDepth, 0));
-	const vec2 offsets[4] = vec2[4](
-		vec2(texel.x, 0.0f), vec2(-texel.x, 0.0f),
-		vec2(0.0f, texel.y), vec2(0.0f, -texel.y));
-	float edgeThreshold = max(pixelWorldSize * 3.0f, thickness * 4.0f);
-	for (int i = 0; i < 4; ++i)
-	{
-		vec2 neighborUV = uv + offsets[i];
-		if (any(lessThan(neighborUV, vec2(0.0f))) || any(greaterThan(neighborUV, vec2(1.0f))))
-			return true;
-		float neighborDepth = texture(u_SceneDepth, neighborUV).r;
-		if (neighborDepth >= 0.999999f)
-			return true;
-		vec3 neighborPosition = ReconstructWorldPosition(neighborUV, neighborDepth);
-		if (length(neighborPosition - centerPosition) > edgeThreshold)
-			return true;
-	}
-	return false;
-}
 
 void main()
 {
@@ -131,6 +110,28 @@ bool ReconstructSurface(vec2 uv, out vec3 position, out vec3 normal, out float p
 	if (dot(normal, u_CameraPositionAndIntensity.xyz - position) < 0.0f)
 		normal = -normal;
 	return true;
+}
+
+bool IsDepthDiscontinuityAtUV(vec2 uv, vec3 centerPosition, float pixelWorldSize, float thickness)
+{
+	vec2 texel = 1.0f / vec2(textureSize(u_SceneDepth, 0));
+	const vec2 offsets[4] = vec2[4](
+		vec2(texel.x, 0.0f), vec2(-texel.x, 0.0f),
+		vec2(0.0f, texel.y), vec2(0.0f, -texel.y));
+	float edgeThreshold = max(pixelWorldSize * 3.0f, thickness * 4.0f);
+	for (int i = 0; i < 4; ++i)
+	{
+		vec2 neighborUV = uv + offsets[i];
+		if (any(lessThan(neighborUV, vec2(0.0f))) || any(greaterThan(neighborUV, vec2(1.0f))))
+			return true;
+		float neighborDepth = texture(u_SceneDepth, neighborUV).r;
+		if (neighborDepth >= 0.999999f)
+			return true;
+		vec3 neighborPosition = ReconstructWorldPosition(neighborUV, neighborDepth);
+		if (length(neighborPosition - centerPosition) > edgeThreshold)
+			return true;
+	}
+	return false;
 }
 
 void main()
