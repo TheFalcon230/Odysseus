@@ -60,8 +60,13 @@ vec3 DirectionalColor(int i)
 
 bool IsOccluded(vec3 surfacePosition, vec3 rayDirection, float maxDistance, ivec3 res)
 {
-    float stepLength = max(u_VoxelSize.x * 2.0, maxDistance / 12.0);
-    for (int stepIndex = 1; stepIndex < 12; ++stepIndex)
+    // Traverse the occupancy field at sub-voxel intervals. The previous
+    // 12-sample scheme could jump over thin voxel occluders and create
+    // regularly spaced light leaks/banding on large receiving surfaces.
+    const int MAX_OCCLUSION_STEPS = 96;
+    float stepLength = min(u_VoxelSize.x * 0.75, maxDistance / float(MAX_OCCLUSION_STEPS));
+    stepLength = max(stepLength, u_VoxelSize.x * 0.25);
+    for (int stepIndex = 1; stepIndex <= MAX_OCCLUSION_STEPS; ++stepIndex)
     {
         float distanceAlongRay = float(stepIndex) * stepLength;
         if (distanceAlongRay >= maxDistance - u_VoxelSize.x)
