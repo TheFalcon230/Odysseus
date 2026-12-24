@@ -426,6 +426,7 @@ namespace Odysseus
 					ImGui::Checkbox("Enable SSGI", &bIsSSGIEnabled);
 					if(ImGui::IsItemHovered())
 						ImGui::SetTooltip("Enable screen-space global illumination");
+					ImGui::TextDisabled("Tracing resolution: 1/16 (temporal + edge-aware reconstruction)");
 
 					bIsPhaosDebugEnabled = Phaos::IsDebugEnabled();
 					bIsPhaosEnabled = Phaos::IsPhaosEnabled();

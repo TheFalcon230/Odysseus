@@ -15,6 +15,7 @@
 #include <glm/gtx/quaternion.hpp>
 #include <glad/glad.h>
 #include <cstring>
+#include <algorithm>
 
 namespace Odysseus
 {
@@ -66,7 +67,7 @@ namespace Odysseus
 		Ref<Shader> PBRShader, ShadowShader, SSGIShader;
 		Ref<Framebuffer> ShadowFramebuffer, SSGISourceFramebuffer, SSGIOutputFramebuffer;
 		Ref<Framebuffer> SSGIRawFramebuffer, SSGIFilterFramebufferA, SSGIFilterFramebufferB;
-		Ref<Framebuffer> SSGIFirstBounceFramebuffer;
+		Ref<Framebuffer> SSGIFirstBounceFramebuffer, SSGIHistoryFramebuffer;
 		Ref<VertexArray> ShadowSpriteVertexArray, SSGIVertexArray;
 		Ref<VertexBuffer> ShadowSpriteVertexBuffer, SSGIVertexBuffer;
 		Ref<Texture2D> defaultAlbedoTexture, defaultNormalTexture, defaultORMTexture;
@@ -108,6 +109,7 @@ namespace Odysseus
 		{
 			glm::mat4 ViewProjection = glm::mat4(1.0f);
 			glm::mat4 InverseViewProjection = glm::mat4(1.0f);
+			glm::mat4 PreviousViewProjection = glm::mat4(1.0f);
 			glm::vec4 CameraPositionAndIntensity = glm::vec4(0.0f);
 			glm::vec4 Settings = glm::vec4(0.0f);
 			glm::vec4 Parameters = glm::vec4(0.0f);
@@ -148,6 +150,9 @@ namespace Odysseus
 	static bool s_DirectionalShadowLayerActive = false;
 	static Renderer2D::RenderPass s_ActivePass = Renderer2D::RenderPass::PostProcessing;
 	static bool s_IsPassActive = false;
+	static glm::mat4 s_PreviousSSGIViewProjection(1.0f);
+	static bool s_SSGIHistoryValid = false;
+	static uint32_t s_SSGIHistoryWidth = 0, s_SSGIHistoryHeight = 0;
 	static glm::vec2 defaultTexCoord[] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
 
 	static void EnsurePointShadowResources();
@@ -410,6 +415,7 @@ namespace Odysseus
 		s_Data.SSGIFilterFramebufferA = Framebuffer::Create(ssgiGIFFramebufferSpec);
 		s_Data.SSGIFilterFramebufferB = Framebuffer::Create(ssgiGIFFramebufferSpec);
 		s_Data.SSGIFirstBounceFramebuffer = Framebuffer::Create(ssgiGIFFramebufferSpec);
+		s_Data.SSGIHistoryFramebuffer = Framebuffer::Create(ssgiGIFFramebufferSpec);
 
 		FramebufferSpecification shadowFramebufferSpec{};
 		shadowFramebufferSpec.Width = 2048;
@@ -694,18 +700,35 @@ namespace Odysseus
 		if (sceneSpec.Width == 0 || sceneSpec.Height == 0)
 			return;
 
-		const auto resizeIfNeeded = [&sceneSpec](const Ref<Framebuffer>& framebuffer)
+		const uint32_t traceWidth = std::max(1u, (sceneSpec.Width + 15u) / 16u);
+		const uint32_t traceHeight = std::max(1u, (sceneSpec.Height + 15u) / 16u);
+		const auto resizeFullResolution = [&sceneSpec](const Ref<Framebuffer>& framebuffer)
 		{
-			const FramebufferSpecification& spec = framebuffer->GetSpecification();
+			const auto& spec = framebuffer->GetSpecification();
 			if (spec.Width != sceneSpec.Width || spec.Height != sceneSpec.Height)
 				framebuffer->Resize(sceneSpec.Width, sceneSpec.Height);
 		};
-		resizeIfNeeded(s_Data.SSGISourceFramebuffer);
-		resizeIfNeeded(s_Data.SSGIOutputFramebuffer);
-		resizeIfNeeded(s_Data.SSGIRawFramebuffer);
-		resizeIfNeeded(s_Data.SSGIFilterFramebufferA);
-		resizeIfNeeded(s_Data.SSGIFilterFramebufferB);
-		resizeIfNeeded(s_Data.SSGIFirstBounceFramebuffer);
+		const auto resizeTraceResolution = [traceWidth, traceHeight](const Ref<Framebuffer>& framebuffer)
+		{
+			const auto& spec = framebuffer->GetSpecification();
+			if (spec.Width != traceWidth || spec.Height != traceHeight)
+				framebuffer->Resize(traceWidth, traceHeight);
+		};
+		resizeFullResolution(s_Data.SSGISourceFramebuffer);
+		resizeFullResolution(s_Data.SSGIOutputFramebuffer);
+		resizeTraceResolution(s_Data.SSGIRawFramebuffer);
+		resizeTraceResolution(s_Data.SSGIFilterFramebufferA);
+		resizeTraceResolution(s_Data.SSGIFilterFramebufferB);
+		resizeTraceResolution(s_Data.SSGIFirstBounceFramebuffer);
+		resizeTraceResolution(s_Data.SSGIHistoryFramebuffer);
+
+		if (s_SSGIHistoryWidth != traceWidth || s_SSGIHistoryHeight != traceHeight)
+		{
+			s_SSGIHistoryWidth = traceWidth;
+			s_SSGIHistoryHeight = traceHeight;
+			s_SSGIHistoryValid = false;
+		}
+
 		sceneFramebuffer.CopyColorAttachmentTo(*s_Data.SSGISourceFramebuffer);
 		s_Data.SSGISourceFramebuffer->BindColorAttachment(0);
 		sceneFramebuffer.BindDepthAttachment(1);
@@ -713,6 +736,7 @@ namespace Odysseus
 		Renderer2DData::SSGIBufferData ssgiData{};
 		ssgiData.ViewProjection = viewProjection;
 		ssgiData.InverseViewProjection = glm::inverse(viewProjection);
+		ssgiData.PreviousViewProjection = s_SSGIHistoryValid ? s_PreviousSSGIViewProjection : viewProjection;
 		ssgiData.CameraPositionAndIntensity = glm::vec4(cameraPosition, settings.Intensity);
 		ssgiData.Settings = glm::vec4(
 			debugView ? 1.0f : 0.0f,
@@ -720,7 +744,7 @@ namespace Odysseus
 			static_cast<float>(settings.StepCount),
 			settings.MinRayLength);
 		ssgiData.Parameters = glm::vec4(settings.MaxRayLength, settings.RayLengthScale, settings.BaseThickness, settings.PixelThicknessScale);
-		ssgiData.SurfaceParameters = glm::vec4(settings.RayOriginBias, settings.ThicknessDistanceScale, 0.0f, 0.0f);
+		ssgiData.SurfaceParameters = glm::vec4(settings.RayOriginBias, settings.ThicknessDistanceScale, 0.0f, 1.0f);
 		ssgiData.BounceParameters.x = glm::clamp(settings.SecondBounceEnergy, 0.0f, 1.0f);
 		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
 
@@ -732,8 +756,9 @@ namespace Odysseus
 		s_Data.SSGIShader->SetInt("u_SceneDepth", 1);
 		s_Data.SSGIShader->SetInt("u_GIInput", 2);
 		s_Data.SSGIShader->SetInt("u_SecondBounceInput", 7);
+		s_Data.SSGIShader->SetInt("u_HistoryInput", 8);
 
-		// Generate an HDR GI-only signal so the denoiser never blurs scene color.
+		// Trace at 1/16 linear resolution. The depth and radiance inputs remain full resolution.
 		ssgiData.SurfaceParameters.z = 0.0f;
 		ssgiData.SurfaceParameters.w = 1.0f;
 		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
@@ -755,10 +780,22 @@ namespace Odysseus
 				destination.Unbind();
 			};
 
+			// Two compact edge-aware passes at the low trace resolution.
 			filterGI(*s_Data.SSGIRawFramebuffer, *s_Data.SSGIFilterFramebufferA, 1);
 			filterGI(*s_Data.SSGIFilterFramebufferA, *s_Data.SSGIFilterFramebufferB, 2);
-			filterGI(*s_Data.SSGIFilterFramebufferB, *s_Data.SSGIFilterFramebufferA, 4);
-			s_Data.SSGIFilterFramebufferA->CopyColorAttachmentTo(*s_Data.SSGIFirstBounceFramebuffer);
+
+			// Temporal reprojection with depth rejection and neighborhood clamping.
+			ssgiData.SurfaceParameters.z = 4.0f;
+			ssgiData.SurfaceParameters.w = s_SSGIHistoryValid ? 1.0f : 0.0f;
+			s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
+			s_Data.SSGIFilterFramebufferB->BindColorAttachment(2);
+			s_Data.SSGIHistoryFramebuffer->BindColorAttachment(8);
+			s_Data.SSGIFirstBounceFramebuffer->Bind();
+			RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
+			s_Data.SSGIFirstBounceFramebuffer->Unbind();
+			s_Data.SSGIFirstBounceFramebuffer->CopyColorAttachmentTo(*s_Data.SSGIHistoryFramebuffer);
+			s_SSGIHistoryValid = true;
+			s_PreviousSSGIViewProjection = viewProjection;
 
 			if (ssgiData.BounceParameters.x > 0.0f)
 			{
@@ -770,12 +807,12 @@ namespace Odysseus
 				RenderCommand::DrawIndexed(s_Data.SSGIVertexArray);
 				s_Data.SSGIRawFramebuffer->Unbind();
 
-				filterGI(*s_Data.SSGIRawFramebuffer, *s_Data.SSGIFilterFramebufferB, 1);
-				filterGI(*s_Data.SSGIFilterFramebufferB, *s_Data.SSGIFilterFramebufferA, 2);
-				filterGI(*s_Data.SSGIFilterFramebufferA, *s_Data.SSGIFilterFramebufferB, 4);
+				filterGI(*s_Data.SSGIRawFramebuffer, *s_Data.SSGIFilterFramebufferA, 1);
+				filterGI(*s_Data.SSGIFilterFramebufferA, *s_Data.SSGIFilterFramebufferB, 2);
 			}
 		}
 
+		// Full-resolution, depth-aware upsample and composition.
 		ssgiData.SurfaceParameters.z = 2.0f;
 		ssgiData.SurfaceParameters.w = 1.0f;
 		s_Data.m_SSGIDataBuffer->SetData(0, sizeof(ssgiData), &ssgiData);
@@ -791,7 +828,6 @@ namespace Odysseus
 		RenderCommand::SetDepthTest(true);
 		RenderCommand::SetBlend(true);
 	}
-
 	void Renderer2D::Flush()
 	{
 		if (!s_Data.SpriteIndexCount)

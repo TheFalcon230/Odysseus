@@ -22,6 +22,7 @@ layout(binding = 0) uniform sampler2D u_SceneColor;
 layout(binding = 1) uniform sampler2D u_SceneDepth;
 layout(binding = 2) uniform sampler2D u_GIInput;
 layout(binding = 7) uniform sampler2D u_SecondBounceInput;
+layout(binding = 8) uniform sampler2D u_HistoryInput;
 
 // Settings mapping:
 // u_SSGISettings.x = debug view, y = ray count, z = step count, w = minimum ray length.
@@ -33,6 +34,7 @@ layout(std140, binding = 6) uniform SSGIData
 {
 	mat4 u_ViewProjection;
 	mat4 u_InverseViewProjection;
+	mat4 u_PreviousViewProjection;
 	vec4 u_CameraPositionAndIntensity;
 	vec4 u_SSGISettings;
 	vec4 u_SSGIParameters;
@@ -112,18 +114,96 @@ void main()
 	vec4 sceneColor = texture(u_SceneColor, v_TexCoord);
 	int ssgiPass = int(u_SSGISurfaceParameters.z + 0.5f);
 	int filterStep = max(int(u_SSGISurfaceParameters.w + 0.5f), 1);
-	if (ssgiPass == 2)
+	if (ssgiPass == 4)
 	{
-		vec4 gi = texture(u_GIInput, v_TexCoord);
-		if (u_SSGISettings.x > 0.5f)
+		vec3 currentGI = texture(u_GIInput, v_TexCoord).rgb;
+		float currentDepth = texture(u_SceneDepth, v_TexCoord).r;
+		if (u_SSGISurfaceParameters.w < 0.5f || currentDepth >= 0.999999f)
 		{
-			FragColor = vec4(gi.rgb, sceneColor.a);
+			FragColor = vec4(currentGI, currentDepth);
 			return;
 		}
 
+		vec3 worldPosition = ReconstructWorldPosition(v_TexCoord, currentDepth);
+		vec4 previousClip = u_PreviousViewProjection * vec4(worldPosition, 1.0f);
+		if (previousClip.w <= 0.0f)
+		{
+			FragColor = vec4(currentGI, currentDepth);
+			return;
+		}
+		vec3 previousNDC = previousClip.xyz / previousClip.w;
+		vec2 previousUV = previousNDC.xy * 0.5f + 0.5f;
+		float expectedPreviousDepth = previousNDC.z * 0.5f + 0.5f;
+		if (any(lessThan(previousUV, vec2(0.0f))) || any(greaterThan(previousUV, vec2(1.0f)))
+			|| expectedPreviousDepth < 0.0f || expectedPreviousDepth > 1.0f)
+		{
+			FragColor = vec4(currentGI, currentDepth);
+			return;
+		}
+
+		vec4 history = texture(u_HistoryInput, previousUV);
+		float depthThreshold = max(0.0015f, currentDepth * 0.012f);
+		if (abs(history.a - expectedPreviousDepth) > depthThreshold)
+		{
+			FragColor = vec4(currentGI, currentDepth);
+			return;
+		}
+
+		// Clamp reprojected history to the current 3x3 neighborhood to suppress ghosting.
+		vec2 giTexel = 1.0f / vec2(textureSize(u_GIInput, 0));
+		vec3 neighborhoodMin = currentGI;
+		vec3 neighborhoodMax = currentGI;
+		for (int y = -1; y <= 1; ++y)
+			for (int x = -1; x <= 1; ++x)
+			{
+				vec3 sampleGI = texture(u_GIInput, v_TexCoord + vec2(x, y) * giTexel).rgb;
+				neighborhoodMin = min(neighborhoodMin, sampleGI);
+				neighborhoodMax = max(neighborhoodMax, sampleGI);
+			}
+		vec3 clampedHistory = clamp(history.rgb, neighborhoodMin, neighborhoodMax);
+		FragColor = vec4(mix(currentGI, clampedHistory, 0.88f), currentDepth);
+		return;
+	}
+
+	if (ssgiPass == 2)
+	{
+		if (u_SSGISettings.x > 0.5f)
+		{
+			FragColor = vec4(texture(u_GIInput, v_TexCoord).rgb, sceneColor.a);
+			return;
+		}
+
+		vec3 centerPosition, centerNormal;
+		float centerPixelWorldSize;
+		vec3 gi = vec3(0.0f);
+		float totalWeight = 0.0f;
+		if (ReconstructSurface(v_TexCoord, centerPosition, centerNormal, centerPixelWorldSize))
+		{
+			vec2 giTexel = 1.0f / vec2(textureSize(u_GIInput, 0));
+			for (int y = -1; y <= 1; ++y)
+				for (int x = -1; x <= 1; ++x)
+				{
+					vec2 sampleUV = clamp(v_TexCoord + vec2(x, y) * giTexel, vec2(0.0f), vec2(1.0f));
+					vec3 samplePosition, sampleNormal;
+					float samplePixelWorldSize;
+					if (!ReconstructSurface(sampleUV, samplePosition, sampleNormal, samplePixelWorldSize))
+						continue;
+					float depthWeight = exp(-abs(dot(samplePosition - centerPosition, centerNormal)) / max(centerPixelWorldSize * 8.0f, 0.002f));
+					float normalWeight = pow(max(dot(centerNormal, sampleNormal), 0.0f), 12.0f);
+					float spatialWeight = (x == 0 ? 2.0f : 1.0f) * (y == 0 ? 2.0f : 1.0f);
+					float weight = depthWeight * normalWeight * spatialWeight;
+					gi += texture(u_GIInput, sampleUV).rgb * weight;
+					totalWeight += weight;
+				}
+		}
+		if (totalWeight <= 0.0001f)
+			gi = texture(u_GIInput, v_TexCoord).rgb;
+		else
+			gi /= totalWeight;
+
 		vec3 secondBounce = texture(u_SecondBounceInput, v_TexCoord).rgb;
 		vec3 composed = pow(max(sceneColor.rgb, vec3(0.0f)), vec3(2.2f));
-		composed += (gi.rgb + secondBounce * u_BounceParameters.x) * u_CameraPositionAndIntensity.w;
+		composed += (gi + secondBounce * u_BounceParameters.x) * u_CameraPositionAndIntensity.w;
 		FragColor = vec4(pow(clamp(composed, 0.0f, 1.0f), vec3(1.0f / 2.2f)), sceneColor.a);
 		return;
 	}
