@@ -21,18 +21,24 @@ bool SamplePhaosRegional(vec3 worldPosition, float coneRadius,
     directional = vec4(0.0);
     voxelSize = 0.0;
     float bestSize = 1e30;
+    float bestMipError = 1e30;
     int count = clamp(u_PhaosRegionalSettings.x, 0, 128);
     int resolution = max(u_PhaosRegionalSettings.y, 1);
     for (int i = 0; i < count; ++i)
     {
         PhaosRegionalBrickEntry brick = u_PhaosRegionalBricks[i];
         float size = brick.OriginAndVoxelSize.w;
-        if (size <= 0.0 || size >= bestSize) continue;
+        if (size <= 0.0) continue;
         vec3 local = (worldPosition - brick.OriginAndVoxelSize.xyz) / size;
         if (any(lessThan(local, vec3(0.0))) || any(greaterThanEqual(local, vec3(float(resolution))))) continue;
 
         float maxMip = float(textureQueryLevels(u_PhaosRegionalRadiance) - 1);
-        float mip = clamp(log2(max(coneRadius / size, 1.0)), 0.0, maxMip);
+        float requestedMip = log2(max(coneRadius / size, 1.0));
+        float mip = clamp(requestedMip, 0.0, maxMip);
+        float mipError = abs(requestedMip - mip);
+        if (mipError > bestMipError + 1e-4
+            || (abs(mipError - bestMipError) <= 1e-4 && size >= bestSize))
+            continue;
         float footprint = exp2(mip);
         vec3 safeLocal = clamp(local, vec3(0.5 * footprint),
             vec3(float(resolution) - 0.5 * footprint));
@@ -45,6 +51,7 @@ bool SamplePhaosRegional(vec3 worldPosition, float coneRadius,
         directional = textureLod(u_PhaosRegionalDirectionalRadiance, atlasUVW, mip);
         voxelSize = size;
         bestSize = size;
+        bestMipError = mipError;
     }
     return radiance.a > 0.0;
 }
